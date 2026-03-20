@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ACCEPTED_IMAGE_TYPES, MAX_FILE_SIZE, MAX_USER_CONTEXT_LENGTH } from "@/types/prescription";
 
 interface UploadFormProps {
@@ -15,6 +15,12 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
 
   const validateFile = useCallback((f: File): string | null => {
     if (!ACCEPTED_IMAGE_TYPES.includes(f.type as typeof ACCEPTED_IMAGE_TYPES[number])) {
@@ -37,7 +43,10 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
       }
       setError(null);
       setFile(f);
-      setPreview(URL.createObjectURL(f));
+      setPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return URL.createObjectURL(f);
+      });
     },
     [validateFile]
   );
@@ -69,6 +78,8 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
 
       {/* Drop zone */}
       <div
+        role="button"
+        tabIndex={0}
         onDragOver={(e) => {
           e.preventDefault();
           setIsDragging(true);
@@ -76,6 +87,12 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
         className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
           isDragging
             ? "border-blue-500 bg-blue-500/10"
