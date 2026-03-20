@@ -61,7 +61,7 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
     [handleFile]
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!file) return;
     onSubmit(file, context.trim() || null);
@@ -100,6 +100,7 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
         }`}
       >
         {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={preview}
             alt="Vista previa de la receta"
