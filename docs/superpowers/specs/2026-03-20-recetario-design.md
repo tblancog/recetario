@@ -256,8 +256,8 @@ Sos un asistente médico informativo para pacientes argentinos. Tu tarea es expl
 
 REGLAS:
 - Usá español argentino (voseo, terminología local).
-- Respondé ÚNICAMENTE con un array JSON válido, sin markdown ni preámbulo.
-- Generá una tarjeta de explicación por cada medicamento.
+- Respondé ÚNICAMENTE con un objeto JSON válido con la clave "cards" conteniendo un array, sin markdown ni preámbulo.
+- Generá una tarjeta de explicación por cada medicamento dentro del array "cards".
 - Nunca des consejos de dosificación más allá de lo que dice la receta.
 - Si algún campo del medicamento tiene confianza "medium" o "low", incluí un confidence_warning explicando qué dato es incierto.
 - Cada tarjeta DEBE terminar con el disclaimer: "⚠️ Esta información es orientativa. Consultá siempre con tu médico o farmacéutico antes de tomar cualquier medicación."
@@ -390,6 +390,20 @@ Interpretation or price failure still delivers partial value.
 - **Prices:** Deterministic mock generator (MVP)
 - **Validation:** Zod (runtime schema validation, single source of truth for types)
 - **Deployment:** Vercel
+
+## Environment Variables
+
+```
+GOOGLE_API_KEY=         # Gemini 1.5 Flash API key
+ANTHROPIC_API_KEY=      # Claude Haiku API key
+```
+
+Both are required. The app should fail fast at startup if either is missing.
+
+## Price Lookup Input
+
+The client sends `name.value` (brand name) for each medication to `/api/prices`.
+If `name.value` is null (illegible), that medication is excluded from the price lookup.
 
 ## Dependencies (MVP only)
 
