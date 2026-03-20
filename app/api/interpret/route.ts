@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api-response";
 import { interpretPrescription } from "@/lib/claude";
 import { InterpretRequestSchema } from "@/types/prescription";
+import { ZodError } from "zod";
 
 export async function POST(request: NextRequest) {
   try {
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (error instanceof Error && error.name === "ZodError") {
+    if (error instanceof ZodError) {
       return errorResponse(
         "INTERPRETATION_PARSE_ERROR",
         "La respuesta del modelo no tiene el formato esperado.",

@@ -6,10 +6,12 @@ import type {
   InterpretationResult,
 } from "@/types/prescription";
 
-if (!process.env.ANTHROPIC_API_KEY) {
-  throw new Error("ANTHROPIC_API_KEY environment variable is not set");
+function getAnthropicClient(): Anthropic {
+  if (!process.env.ANTHROPIC_API_KEY) {
+    throw new Error("ANTHROPIC_API_KEY environment variable is not set");
+  }
+  return new Anthropic();
 }
-const anthropic = new Anthropic();
 
 const SYSTEM_PROMPT = `Sos un asistente médico informativo para pacientes argentinos. Tu tarea es explicar medicamentos recetados en español argentino claro y simple.
 
@@ -64,6 +66,7 @@ export async function interpretPrescription(
 ): Promise<InterpretationResult> {
   const userPrompt = buildUserPrompt(extraction, context);
 
+  const anthropic = getAnthropicClient();
   const message = await anthropic.messages.create({
     model: "claude-haiku-4-5-20251001",
     max_tokens: 4096,
@@ -71,12 +74,18 @@ export async function interpretPrescription(
     messages: [{ role: "user", content: userPrompt }],
   });
 
-  const textBlock = message.content.find((block) => block.type === "text");
+  const textBlock = message.content.find((block: Anthropic.ContentBlock) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
     throw new Error("No text content in Claude response");
   }
 
-  const parsed = JSON.parse(textBlock.text);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(textBlock.text);
+  } catch {
+    throw new SyntaxError(`Claude returned non-JSON response: ${textBlock.text.slice(0, 200)}`);
+  }
+
   const validated = InterpretationResultSchema.parse(parsed);
   return validated;
 }
