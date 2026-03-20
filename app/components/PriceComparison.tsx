@@ -36,7 +36,7 @@ export function PriceComparison({ data }: { data: PriceResult }) {
                   </div>
                   <div
                     className={`text-xl font-bold mt-1 ${
-                      pharmacyPrice.price === minPrice
+                      pharmacyPrice.price !== null && pharmacyPrice.price === minPrice
                         ? "text-green-400"
                         : "text-gray-200"
                     }`}

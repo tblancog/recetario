@@ -39,6 +39,10 @@ export function ExtractionCard({
     medication.name.confidence,
     medication.dose.confidence,
     medication.frequency.confidence,
+    medication.duration.confidence,
+    medication.route.confidence,
+    medication.genericName.confidence,
+    medication.specialInstructions.confidence,
   ];
   const hasLow = allConfidences.includes("low");
   const hasMedium = allConfidences.includes("medium");
