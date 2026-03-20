@@ -30,69 +30,137 @@ Browser                         Server (Next.js API Routes)
 The client drives the flow: upload → extract → display extraction → fire interpret
 and prices in parallel → display results. Each API route is independent and stateless.
 
-## Shared Types (`/types/prescription.ts`)
+### State Management
+
+The app uses a single-page architecture with view states (upload → processing →
+results) rather than separate routes. All pipeline state lives in a single React
+`useReducer` with a discriminated union state machine:
+
+```
+idle → uploading → extracting → extracted → interpreting → complete
+                                    ↓              ↓
+                               extractionError  interpretError (partial result)
+```
+
+This avoids prop-drilling, makes state transitions explicit, and keeps the
+uploaded image in memory (displayed alongside results for reference) without
+needing a persistence layer. The reducer also holds the parallel prices fetch
+state independently, since it runs concurrently with interpretation.
+
+### API Contract Conventions
+
+All API routes follow a consistent response envelope:
 
 ```typescript
-type Confidence = "high" | "medium" | "low";
+// Success
+{ success: true, data: T }
 
-interface ConfidenceField<T> {
-  value: T | null;
-  confidence: Confidence;
-}
+// Error
+{ success: false, error: { code: string, message: string } }
+```
 
-interface ExtractedMedication {
-  name: ConfidenceField<string>;
-  genericName: ConfidenceField<string>;
-  dose: ConfidenceField<string>;
-  frequency: ConfidenceField<string>;
-  duration: ConfidenceField<string>;
-  route: ConfidenceField<string>;
-  specialInstructions: ConfidenceField<string>;
-  isControlledSubstance: boolean;
-}
+Error codes are machine-readable (`INVALID_FILE_TYPE`, `EXTRACTION_FAILED`,
+`MODEL_UNAVAILABLE`) so the frontend can map them to localized user-facing
+messages without parsing strings. HTTP status codes follow REST conventions:
+400 for client errors, 502 for upstream AI model failures, 500 for unexpected
+server errors.
 
-interface ExtractionResult {
-  medications: ExtractedMedication[];
-  rawPrescriptionNotes: string | null;
-  detectedSpecialty: string | null;
-  detectedInstitution: string | null;
-}
+### Runtime Validation
 
-interface PrescriptionContext {
-  userProvided: string | null;
-  detectedSpecialty: string | null;
-  detectedInstitution: string | null;
-}
+API routes validate incoming data at the boundary using Zod schemas derived
+from the shared TypeScript types. This provides runtime type safety for:
+- Multipart form data on `/api/extract` (file type, size, optional context string)
+- JSON body on `/api/interpret` (extraction result shape)
+- JSON body on `/api/prices` (drug names array)
+- AI model responses (Gemini JSON output, Claude JSON output)
 
-interface MedicationCard {
-  name: string;
-  purpose: string;
-  howToTake: string;
-  sideEffects: string;
-  confidenceWarning: string | null;
-  disclaimer: string;
-}
+Zod is the only additional runtime dependency beyond the AI SDKs. The schemas
+live alongside the types in `/types/prescription.ts` and are the single source
+of truth — TypeScript types are inferred from them via `z.infer<>`.
 
-interface InterpretationResult {
-  cards: MedicationCard[];
-}
+## Shared Types (`/types/prescription.ts`)
 
-interface PharmacyPrice {
-  pharmacy: "Farmacity" | "Dr. Ahorro" | "Vivo Más";
-  price: number | null;
-  url: string | null;
-  isMockData: boolean;
-}
+Types are defined as Zod schemas with inferred TypeScript types. This gives
+compile-time safety in components and runtime validation at API boundaries
+from a single definition.
 
-interface DrugPriceComparison {
-  drugName: string;
-  prices: PharmacyPrice[];
-  queriedAt: string;
-}
+```typescript
+import { z } from "zod";
 
-interface PriceResult {
-  comparisons: DrugPriceComparison[];
-}
+const ConfidenceSchema = z.enum(["high", "medium", "low"]);
+type Confidence = z.infer<typeof ConfidenceSchema>;
+
+const confidenceField = <T extends z.ZodTypeAny>(schema: T) =>
+  z.object({
+    value: schema.nullable(),
+    confidence: ConfidenceSchema,
+  });
+
+type ConfidenceField<T> = { value: T | null; confidence: Confidence };
+
+const ExtractedMedicationSchema = z.object({
+  name: confidenceField(z.string()),
+  genericName: confidenceField(z.string()),
+  dose: confidenceField(z.string()),
+  frequency: confidenceField(z.string()),
+  duration: confidenceField(z.string()),
+  route: confidenceField(z.string()),
+  specialInstructions: confidenceField(z.string()),
+  isControlledSubstance: z.boolean(),
+});
+type ExtractedMedication = z.infer<typeof ExtractedMedicationSchema>;
+
+const ExtractionResultSchema = z.object({
+  medications: z.array(ExtractedMedicationSchema),
+  rawPrescriptionNotes: z.string().nullable(),
+  detectedSpecialty: z.string().nullable(),
+  detectedInstitution: z.string().nullable(),
+});
+type ExtractionResult = z.infer<typeof ExtractionResultSchema>;
+
+const PrescriptionContextSchema = z.object({
+  userProvided: z.string().nullable(),
+  detectedSpecialty: z.string().nullable(),
+  detectedInstitution: z.string().nullable(),
+});
+type PrescriptionContext = z.infer<typeof PrescriptionContextSchema>;
+
+const MedicationCardSchema = z.object({
+  name: z.string(),
+  purpose: z.string(),
+  howToTake: z.string(),
+  sideEffects: z.string(),
+  confidenceWarning: z.string().nullable(),
+  disclaimer: z.string(),
+});
+type MedicationCard = z.infer<typeof MedicationCardSchema>;
+
+const InterpretationResultSchema = z.object({
+  cards: z.array(MedicationCardSchema),
+});
+type InterpretationResult = z.infer<typeof InterpretationResultSchema>;
+
+const PharmacyNameSchema = z.enum(["Farmacity", "Dr. Ahorro", "Vivo Más"]);
+
+const PharmacyPriceSchema = z.object({
+  pharmacy: PharmacyNameSchema,
+  price: z.number().nullable(),
+  url: z.string().nullable(),
+  isMockData: z.boolean(),
+});
+type PharmacyPrice = z.infer<typeof PharmacyPriceSchema>;
+
+const DrugPriceComparisonSchema = z.object({
+  drugName: z.string(),
+  prices: z.array(PharmacyPriceSchema),
+  queriedAt: z.string(),
+});
+type DrugPriceComparison = z.infer<typeof DrugPriceComparisonSchema>;
+
+const PriceResultSchema = z.object({
+  comparisons: z.array(DrugPriceComparisonSchema),
+});
+type PriceResult = z.infer<typeof PriceResultSchema>;
 ```
 
 ## API Route: `/api/extract` (POST)
@@ -100,11 +168,17 @@ interface PriceResult {
 Receives image as `multipart/form-data` with optional `userContext` string field.
 
 **Flow:**
-1. Validate file type (JPEG/PNG/WebP) and size (≤5 MB)
-2. Convert image to base64
-3. Send to Gemini 1.5 Flash with extraction prompt
-4. Parse and validate JSON response
-5. Return `ExtractionResult`
+1. Parse multipart form data (Next.js built-in `request.formData()`)
+2. Validate file: Zod schema checks MIME type against allowlist, size ≤5 MB
+3. Convert image buffer to base64
+4. Send to Gemini 1.5 Flash with extraction prompt and `responseMimeType: "application/json"`
+5. Parse Gemini response through `ExtractionResultSchema.safeParse()`
+6. On validation failure: return 502 with `EXTRACTION_PARSE_ERROR`
+7. On success: return `{ success: true, data: ExtractionResult }`
+
+Using Gemini's `responseMimeType: "application/json"` forces structured JSON
+output at the model level, reducing prompt-injection-style failures where the
+model wraps JSON in markdown fences or adds preamble.
 
 **Gemini extraction prompt:**
 
@@ -135,7 +209,7 @@ CRITICAL RULES:
 
 {userContext ? `ADDITIONAL CONTEXT FROM PATIENT: "${userContext}". Use this to help disambiguate unclear handwriting, but do not invent medications based on context alone.` : ''}
 
-Respond with ONLY valid JSON matching this exact structure, no markdown fences, no preamble:
+Respond with valid JSON matching this structure:
 {
   "medications": [
     {
@@ -155,17 +229,25 @@ Respond with ONLY valid JSON matching this exact structure, no markdown fences, 
 }
 ```
 
-**Error responses:** 400 (invalid file), 502 (Gemini error), 500 (server error)
+**Error responses:**
+- `400 INVALID_FILE_TYPE` — not JPEG/PNG/WebP
+- `400 FILE_TOO_LARGE` — exceeds 5 MB
+- `400 NO_FILE` — missing file in form data
+- `502 EXTRACTION_FAILED` — Gemini API error (timeout, rate limit, etc.)
+- `502 EXTRACTION_PARSE_ERROR` — Gemini returned non-JSON or invalid structure
+- `500 INTERNAL_ERROR` — unexpected server error
 
 ## API Route: `/api/interpret` (POST)
 
-Receives `ExtractionResult` + `PrescriptionContext` as JSON body.
+Receives JSON body with `extraction` (ExtractionResult) and `context` (PrescriptionContext).
 
 **Flow:**
-1. Validate incoming JSON
-2. Build Claude prompt with extraction data + merged context
-3. Call Claude Haiku
-4. Parse and return `InterpretationResult`
+1. Validate body through Zod schema
+2. Check medications array is non-empty (400 if empty)
+3. Build user prompt with extraction data + context fields
+4. Call Claude Haiku with system prompt + user prompt
+5. Parse response through `InterpretationResultSchema.safeParse()`
+6. Return `{ success: true, data: InterpretationResult }`
 
 **System prompt:**
 
@@ -204,92 +286,114 @@ Medicamentos extraídos de la receta:
 Generá una tarjeta de explicación para cada medicamento.
 ```
 
-**Error responses:** 400 (invalid input), 502 (Claude error), 500 (server error)
+**Error responses:**
+- `400 INVALID_INPUT` — body doesn't match expected schema
+- `400 NO_MEDICATIONS` — empty medications array
+- `502 INTERPRETATION_FAILED` — Claude API error
+- `502 INTERPRETATION_PARSE_ERROR` — Claude returned invalid JSON
+- `500 INTERNAL_ERROR` — unexpected server error
 
 ## API Route: `/api/prices` (POST)
 
 Receives `{ drugNames: string[] }` as JSON body.
 
 **Flow (MVP — mock only):**
-1. Validate input
-2. Generate deterministic mock prices per drug name across three pharmacies
-3. Return `PriceResult` with `isMockData: true` on every entry
+1. Validate input via Zod (non-empty string array)
+2. For each drug name, generate deterministic mock prices using a simple
+   string hash to seed the range ($1,500–$15,000 ARS)
+3. Return `{ success: true, data: PriceResult }` with `isMockData: true`
 
-Mock prices use a hash of the drug name to seed a range of $1,500–$15,000 ARS.
-Same drug name always returns the same mock price within a session.
+Deterministic hashing means the same drug name always produces the same price,
+which avoids confusing users if they somehow trigger the request twice.
+Prices are formatted with `toLocaleString('es-AR')` on the frontend.
 
-**Error responses:** 400 (missing drugNames), 500 (server error)
+**Error responses:**
+- `400 INVALID_INPUT` — missing or empty drugNames
+- `500 INTERNAL_ERROR` — unexpected server error
 
-## Frontend Screens
+## Frontend
 
-### Screen 1: Upload (`/upload`)
+### Single-Page Architecture
 
-- Drag-and-drop zone displaying accepted formats and 5 MB limit
-- Optional text field: "Contexto adicional" with placeholder examples
-- "Analizar receta" button disabled until file is selected
-- Client-side validation: file type, file size, shows inline error if invalid
+The app lives at `/` as a single page with view states managed by `useReducer`.
+No client-side routing needed for three views. The URL stays at `/` throughout —
+adding route segments adds complexity without user value for a stateless,
+single-session flow.
 
-### Screen 2: Results (`/results`)
+### State Machine
 
-Two-phase progressive reveal:
+```typescript
+type AppState =
+  | { phase: "idle" }
+  | { phase: "uploading"; file: File; preview: string; context: string | null }
+  | { phase: "extracting"; file: File; preview: string; context: string | null }
+  | { phase: "extracted"; extraction: ExtractionResult; preview: string; context: string | null }
+  | { phase: "interpreting"; extraction: ExtractionResult; preview: string; context: string | null }
+  | { phase: "complete"; extraction: ExtractionResult; interpretation: InterpretationResult; preview: string }
+  | { phase: "extractionError"; error: string }
+  | { phase: "interpretError"; extraction: ExtractionResult; error: string; preview: string };
 
-**Phase 1 — Extraction (appears when Gemini responds):**
-- One `ExtractionCard` per medication showing name, dose, frequency, duration, route
-- Confidence badges: green (high), amber (medium/low)
-- Null fields shown as "ilegible" in amber
-- Controlled substance flag shown as a distinct warning
-- Loader below: "Generando explicaciones..."
+// Prices tracked independently since they run in parallel
+type PriceState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "loaded"; data: PriceResult }
+  | { status: "error"; error: string };
+```
 
-**Phase 2 — Interpretation (appears when Claude responds):**
-- Loader replaced by `MedicationCard` components
-- Each card: plain-language name, purpose, how to take, side effects
-- Amber confidence warning box (inline, prominent) when any source field was medium/low
-- Standard disclaimer at bottom of every card
-- "Ver comparación de precios" button at bottom
-
-### Screen 3: Price Comparison (expanded section below results)
-
-- Expands below results on the same page (not a separate route)
-- One row per drug with three pharmacy price columns
-- Lowest price highlighted in green
-- Mock data disclaimer with timestamp at bottom
+`preview` is an object URL created from the uploaded File via
+`URL.createObjectURL()` — displayed alongside results so the user can
+cross-reference the original prescription. Revoked on reset to avoid memory leaks.
 
 ### Components
 
-| Component | Purpose |
+| Component | Responsibility |
 |---|---|
-| `UploadForm` | Drop zone + context input + submit button |
-| `ExtractionCard` | Displays one extracted medication with confidence badges |
-| `MedicationCard` | Displays one Claude explanation card |
-| `PriceComparison` | Grid of pharmacy prices per drug |
-| `ConfidenceBadge` | Reusable green/amber badge |
-| `Disclaimer` | Standard disclaimer block |
+| `UploadForm` | Drop zone (drag/drop + click), file validation, context textarea, submit |
+| `PrescriptionPreview` | Displays the uploaded image alongside results |
+| `ExtractionCard` | One extracted medication: fields + confidence badges |
+| `MedicationCard` | One Claude explanation card with confidence warnings |
+| `PriceComparison` | Three-column pharmacy price grid per drug |
+| `ConfidenceBadge` | Reusable badge: green (high), amber (medium), red (low) |
+| `ErrorBanner` | Reusable error display with retry action |
+
+Components are colocated in `/app/components/`. No barrel exports — direct
+imports keep the dependency graph explicit and tree-shaking straightforward.
+
+### Client-Side Validation
+
+Validated before any API call:
+- File type checked against `accept` attribute AND programmatic MIME check
+- File size checked against 5 MB constant
+- Inline error messages in Spanish, no toast notifications
 
 ## Error Handling
 
-| Scenario | User sees |
-|---|---|
-| Invalid file type/size | Inline error (client-side, no API call) |
-| Gemini can't read image | "No pudimos leer esta receta. Probá con una foto más nítida." + retry |
-| Gemini API down | "El servicio no está disponible. Intentá de nuevo en unos minutos." |
-| All fields low confidence | Banner warning + interpretation still runs with confidence warnings |
-| Claude API error | Phase 1 stays visible, Phase 2 shows error message |
-| Claude unparseable response | Same as Claude API error |
-| Price generation fails | "No se pudieron obtener precios." — results remain usable |
+| Scenario | Detection | Response |
+|---|---|---|
+| Invalid file type/size | Client-side before upload | Inline error, no API call |
+| Gemini can't read image | Empty medications array | "No pudimos leer esta receta. Probá con una foto más nítida." + retry |
+| Gemini API down | 502 from `/api/extract` | "El servicio no está disponible. Intentá de nuevo en unos minutos." |
+| All fields low confidence | Every confidence === "low" | Banner warning, interpretation still runs with warnings on every card |
+| Claude API error | 502 from `/api/interpret` | Phase 1 stays visible, error replaces Phase 2 loader |
+| Claude unparseable JSON | Zod validation fails | Same as Claude API error — graceful degradation |
+| Price mock fails | 500 from `/api/prices` | "No se pudieron obtener precios." — results remain usable |
 
-Each pipeline step degrades independently. Extraction failure blocks everything.
-Interpretation or price failure still leaves the user with partial value.
+Each step degrades independently. Extraction failure blocks everything (no data).
+Interpretation or price failure still delivers partial value.
 
 ## Tech Stack
 
 - **Framework:** Next.js 15 (App Router), TypeScript, Tailwind CSS
-- **Extraction:** Google Gemini 1.5 Flash (vision API)
+- **Extraction:** Google Gemini 1.5 Flash (vision API, `responseMimeType: "application/json"`)
 - **Interpretation:** Claude Haiku (`claude-haiku-4-5-20251001`)
-- **Prices:** Mock data generator (MVP)
+- **Prices:** Deterministic mock generator (MVP)
+- **Validation:** Zod (runtime schema validation, single source of truth for types)
 - **Deployment:** Vercel
 
 ## Dependencies (MVP only)
 
+- `zod` — runtime validation, type inference
 - `@google/generative-ai` — Gemini SDK
 - `@anthropic-ai/sdk` — Claude SDK
 - No additional dependencies beyond Next.js defaults
