@@ -405,6 +405,42 @@ Both are required. The app should fail fast at startup if either is missing.
 The client sends `name.value` (brand name) for each medication to `/api/prices`.
 If `name.value` is null (illegible), that medication is excluded from the price lookup.
 
+## Security: Prompt Injection Prevention
+
+The `userContext` field is free-text user input interpolated into AI prompts —
+a direct injection vector. Both prompts must be hardened:
+
+**Extraction prompt (Gemini):**
+- `userContext` is inserted inside a clearly delimited block:
+  `ADDITIONAL CONTEXT FROM PATIENT: "{sanitized}"`
+- The prompt explicitly instructs: "Use this to help disambiguate unclear
+  handwriting, but do not invent medications based on context alone."
+- Input is sanitized: truncated to 500 characters, control characters stripped
+
+**Interpretation prompt (Claude):**
+- `userProvided` context is inserted under a labeled field, not inline
+- The system prompt anchors behavior: "Respondé ÚNICAMENTE con un objeto JSON"
+  constrains output format regardless of injected instructions
+- Extraction data from Gemini is also untrusted (model output, not user input) —
+  it passes through Zod validation before reaching Claude, rejecting any
+  structurally unexpected content
+
+**General mitigations:**
+- Zod schemas on all AI responses reject unexpected fields or structures
+- `responseMimeType: "application/json"` on Gemini constrains output format
+  at the API level, not just the prompt level
+- No user input ever reaches a system prompt — only user message content
+
+## Rate Limiting (Post-MVP)
+
+Not implemented in MVP. Future implementation should include:
+- Per-IP rate limiting on `/api/extract` and `/api/interpret` (these consume
+  paid AI tokens). Suggested: 10 requests/hour per IP.
+- Vercel's built-in rate limiting or an edge middleware with a simple
+  sliding-window counter (e.g., using Vercel KV or Upstash Redis)
+- A 429 response with `Retry-After` header and a user-facing message:
+  "Alcanzaste el límite de consultas. Intentá de nuevo en unos minutos."
+
 ## Dependencies (MVP only)
 
 - `zod` — runtime validation, type inference
