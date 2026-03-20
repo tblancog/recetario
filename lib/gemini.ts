@@ -2,13 +2,16 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { ExtractionResultSchema, MAX_USER_CONTEXT_LENGTH } from "@/types/prescription";
 import type { ExtractionResult } from "@/types/prescription";
 
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!);
+if (!process.env.GOOGLE_API_KEY) {
+  throw new Error("GOOGLE_API_KEY environment variable is not set");
+}
+const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
 
 export function sanitizeUserContext(input: string): string {
   // Truncate to max length
   const truncated = input.slice(0, MAX_USER_CONTEXT_LENGTH);
   // Strip control characters (keep printable + common whitespace)
-  return truncated.replace(/[^\P{C}\n\t]/gu, "");
+  return truncated.replace(/[^\P{C}\n\t]/gu, "").replace(/"/g, "");
 }
 
 const EXTRACTION_PROMPT = `You are a medical prescription reader specialized in Argentine handwritten prescriptions.
