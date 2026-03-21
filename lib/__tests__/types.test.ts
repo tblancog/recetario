@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   PharmacyBranchSchema,
   DrugPriceComparisonSchema,
-  PriceResultSchema,
   PriceRequestSchema,
 } from "@/types/prescription";
 
@@ -20,7 +19,7 @@ describe("Price types", () => {
     expect(result.success).toBe(true);
   });
 
-  it("PharmacyBranchSchema rejects isMockData (removed field)", () => {
+  it("parsed PharmacyBranch output does not contain isMockData", () => {
     const result = PharmacyBranchSchema.safeParse({
       chain: "Farmacity",
       branchName: "x",
@@ -29,6 +28,7 @@ describe("Price types", () => {
       distanceKm: null,
       url: null,
       source: "mock",
+      isMockData: true, // extra field — Zod should strip it
     });
     expect(result.success).toBe(true);
     if (result.success) {
