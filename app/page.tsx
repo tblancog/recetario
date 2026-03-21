@@ -4,12 +4,11 @@ import { useReducer } from "react";
 import { UploadForm } from "./components/UploadForm";
 import { PrescriptionPreview } from "./components/PrescriptionPreview";
 import { ExtractionCard } from "./components/ExtractionCard";
-import { MedicationCard } from "./components/MedicationCard";
 import { PriceComparison } from "./components/PriceComparison";
 import { ErrorBanner } from "./components/ErrorBanner";
 import type {
   ExtractionResult,
-  InterpretationResult,
+  MedicationCard,
   PriceResult,
 } from "@/types/prescription";
 
@@ -23,25 +22,10 @@ type AppState =
       extraction: ExtractionResult;
       preview: string;
       context: string | null;
+      explanations: Record<number, MedicationCard>;
+      explaining: Record<number, boolean>;
     }
-  | {
-      phase: "interpreting";
-      extraction: ExtractionResult;
-      preview: string;
-    }
-  | {
-      phase: "complete";
-      extraction: ExtractionResult;
-      interpretation: InterpretationResult;
-      preview: string;
-    }
-  | { phase: "extractionError"; error: string }
-  | {
-      phase: "interpretError";
-      extraction: ExtractionResult;
-      error: string;
-      preview: string;
-    };
+  | { phase: "extractionError"; error: string };
 
 type PriceState =
   | { status: "idle" }
@@ -53,9 +37,9 @@ type AppAction =
   | { type: "START_EXTRACTION"; preview: string; context: string | null }
   | { type: "EXTRACTION_SUCCESS"; extraction: ExtractionResult }
   | { type: "EXTRACTION_ERROR"; error: string }
-  | { type: "START_INTERPRETATION" }
-  | { type: "INTERPRETATION_SUCCESS"; interpretation: InterpretationResult }
-  | { type: "INTERPRETATION_ERROR"; error: string }
+  | { type: "START_EXPLAIN"; index: number }
+  | { type: "EXPLAIN_SUCCESS"; index: number; card: MedicationCard }
+  | { type: "EXPLAIN_ERROR"; index: number }
   | { type: "RESET" };
 
 type PriceAction =
@@ -70,6 +54,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return {
         phase: "extracting",
         preview: action.preview,
+        
         context: action.context,
       };
     case "EXTRACTION_SUCCESS":
@@ -78,32 +63,31 @@ function appReducer(state: AppState, action: AppAction): AppState {
         phase: "extracted",
         extraction: action.extraction,
         preview: state.preview,
+        
         context: state.context,
+        explanations: {},
+        explaining: {},
       };
     case "EXTRACTION_ERROR":
       return { phase: "extractionError", error: action.error };
-    case "START_INTERPRETATION":
+    case "START_EXPLAIN":
       if (state.phase !== "extracted") return state;
       return {
-        phase: "interpreting",
-        extraction: state.extraction,
-        preview: state.preview,
+        ...state,
+        explaining: { ...state.explaining, [action.index]: true },
       };
-    case "INTERPRETATION_SUCCESS":
-      if (state.phase !== "interpreting") return state;
+    case "EXPLAIN_SUCCESS":
+      if (state.phase !== "extracted") return state;
       return {
-        phase: "complete",
-        extraction: state.extraction,
-        interpretation: action.interpretation,
-        preview: state.preview,
+        ...state,
+        explanations: { ...state.explanations, [action.index]: action.card },
+        explaining: { ...state.explaining, [action.index]: false },
       };
-    case "INTERPRETATION_ERROR":
-      if (state.phase !== "interpreting") return state;
+    case "EXPLAIN_ERROR":
+      if (state.phase !== "extracted") return state;
       return {
-        phase: "interpretError",
-        extraction: state.extraction,
-        error: action.error,
-        preview: state.preview,
+        ...state,
+        explaining: { ...state.explaining, [action.index]: false },
       };
     case "RESET":
       return { phase: "idle" };
@@ -140,15 +124,24 @@ async function callExtract(file: File, context: string | null) {
   return json.data as ExtractionResult;
 }
 
-async function callInterpret(
+async function callInterpretSingle(
   extraction: ExtractionResult,
+  medicationIndex: number,
   context: string | null
 ) {
+  const medication = extraction.medications[medicationIndex];
+  const singleExtraction: ExtractionResult = {
+    medications: [medication],
+    rawPrescriptionNotes: extraction.rawPrescriptionNotes,
+    detectedSpecialty: extraction.detectedSpecialty,
+    detectedInstitution: extraction.detectedInstitution,
+  };
+
   const res = await fetch("/api/interpret", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      extraction,
+      extraction: singleExtraction,
       context: {
         userProvided: context,
         detectedSpecialty: extraction.detectedSpecialty,
@@ -158,7 +151,7 @@ async function callInterpret(
   });
   const json = await res.json();
   if (!json.success) throw new Error(json.error?.message ?? "Error de interpretación");
-  return json.data as InterpretationResult;
+  return json.data.cards[0] as MedicationCard;
 }
 
 async function callPrices(drugNames: string[]) {
@@ -185,31 +178,14 @@ export default function Home() {
     dispatch({ type: "START_EXTRACTION", preview, context });
 
     try {
-      // Step 1: Extract
       const extraction = await callExtract(file, context);
       dispatch({ type: "EXTRACTION_SUCCESS", extraction });
 
-      // Step 2: Interpret + Prices in parallel
+      // Fire prices in parallel
       const drugNames = extraction.medications
         .map((m) => m.name.value)
         .filter((name): name is string => name !== null);
 
-      // Transition to interpreting phase
-      dispatch({ type: "START_INTERPRETATION" });
-
-      // Fire interpretation
-      callInterpret(extraction, context)
-        .then((interpretation) =>
-          dispatch({ type: "INTERPRETATION_SUCCESS", interpretation })
-        )
-        .catch((err) =>
-          dispatch({
-            type: "INTERPRETATION_ERROR",
-            error: err instanceof Error ? err.message : "Error desconocido",
-          })
-        );
-
-      // Fire prices in parallel
       if (drugNames.length > 0) {
         priceDispatch({ type: "START_PRICES" });
         callPrices(drugNames)
@@ -225,8 +201,18 @@ export default function Home() {
     }
   };
 
+  const handleExplain = (index: number) => {
+    if (state.phase !== "extracted") return;
+    if (state.explanations[index] || state.explaining[index]) return;
+
+    dispatch({ type: "START_EXPLAIN", index });
+
+    callInterpretSingle(state.extraction, index, state.context)
+      .then((card) => dispatch({ type: "EXPLAIN_SUCCESS", index, card }))
+      .catch(() => dispatch({ type: "EXPLAIN_ERROR", index }));
+  };
+
   const handleReset = () => {
-    // Revoke object URL to prevent memory leak
     if (
       state.phase !== "idle" &&
       state.phase !== "extractionError" &&
@@ -265,22 +251,24 @@ export default function Home() {
         </div>
       )}
 
-      {/* Extracted / Interpreting / Complete / InterpretError */}
-      {(state.phase === "extracted" ||
-        state.phase === "interpreting" ||
-        state.phase === "complete" ||
-        state.phase === "interpretError") && (
+      {/* Extracted — show results with per-medication explain */}
+      {state.phase === "extracted" && (
         <div className="space-y-6">
           <PrescriptionPreview src={state.preview} />
 
-          {/* Phase 1: Extraction results */}
           <div>
             <h2 className="text-gray-400 text-sm mb-3">
               Datos extraídos de la receta
             </h2>
             <div className="space-y-3">
               {state.extraction.medications.map((med, i) => (
-                <ExtractionCard key={i} medication={med} />
+                <ExtractionCard
+                  key={i}
+                  medication={med}
+                  onExplain={() => handleExplain(i)}
+                  explanation={state.explanations[i] ?? null}
+                  isExplaining={state.explaining[i] ?? false}
+                />
               ))}
             </div>
 
@@ -290,32 +278,6 @@ export default function Home() {
               </p>
             )}
           </div>
-
-          {/* Phase 2: Loading interpretation */}
-          {state.phase === "interpreting" && (
-            <div className="bg-gray-900 rounded-lg p-4 text-center text-gray-500 animate-pulse">
-              Generando explicaciones...
-            </div>
-          )}
-
-          {/* Phase 2: Interpretation results */}
-          {state.phase === "complete" && (
-            <div>
-              <h2 className="text-gray-400 text-sm mb-3">
-                Explicación de tus medicamentos
-              </h2>
-              <div className="space-y-3">
-                {state.interpretation.cards.map((card, i) => (
-                  <MedicationCard key={i} card={card} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Phase 2: Interpretation error */}
-          {state.phase === "interpretError" && (
-            <ErrorBanner message={state.error} />
-          )}
 
           {/* Prices */}
           {priceState.status === "loading" && (

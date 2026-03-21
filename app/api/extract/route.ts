@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api-response";
-import { extractPrescription } from "@/lib/gemini";
-import { ACCEPTED_IMAGE_TYPES, MAX_FILE_SIZE } from "@/types/prescription";
+import { extractPrescription } from "@/lib/ocr";
+import { ACCEPTED_FILE_TYPES, MAX_FILE_SIZE } from "@/types/prescription";
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,11 +15,15 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate file type
-    if (!ACCEPTED_IMAGE_TYPES.includes(file.type as typeof ACCEPTED_IMAGE_TYPES[number])) {
+    if (
+      !ACCEPTED_FILE_TYPES.includes(
+        file.type as (typeof ACCEPTED_FILE_TYPES)[number],
+      )
+    ) {
       return errorResponse(
         "INVALID_FILE_TYPE",
-        "Solo se aceptan imágenes JPEG, PNG o WebP.",
-        400
+        "Solo se aceptan archivos PDF.",
+        400,
       );
     }
 
@@ -27,14 +31,13 @@ export async function POST(request: NextRequest) {
     if (file.size > MAX_FILE_SIZE) {
       return errorResponse(
         "FILE_TOO_LARGE",
-        "La imagen no puede superar los 5 MB.",
-        400
+        "El PDF no puede superar los 5 MB.",
+        400,
       );
     }
 
-    // Convert to base64
-    const buffer = await file.arrayBuffer();
-    const base64 = Buffer.from(buffer).toString("base64");
+    // Convert to Buffer
+    const buffer = Buffer.from(await file.arrayBuffer());
 
     // Extract user context if provided
     const contextStr =
@@ -42,34 +45,48 @@ export async function POST(request: NextRequest) {
         ? userContext.trim()
         : null;
 
-    // Call Gemini
-    const extraction = await extractPrescription(base64, file.type, contextStr);
+    const extraction = await extractPrescription(buffer, file.type, contextStr);
 
     return successResponse(extraction);
   } catch (error) {
     console.error("Extract API error:", error);
 
-    if (error instanceof SyntaxError) {
+    if (error instanceof Error && error.message === "PDF_NO_TEXT") {
       return errorResponse(
-        "EXTRACTION_PARSE_ERROR",
-        "No se pudo interpretar la respuesta del modelo.",
-        502
+        "PDF_NO_TEXT",
+        "No se pudo extraer texto del PDF. Asegurate de que el PDF contenga texto seleccionable.",
+        422,
       );
     }
 
-    // Zod validation error
+    if (error instanceof Error && error.message === "UNSUPPORTED_TYPE") {
+      return errorResponse(
+        "UNSUPPORTED_TYPE",
+        "Solo se aceptan archivos PDF.",
+        400,
+      );
+    }
+
+    if (error instanceof SyntaxError) {
+      return errorResponse(
+        "EXTRACTION_PARSE_ERROR",
+        "No se pudo interpretar el texto extraído.",
+        502,
+      );
+    }
+
     if (error instanceof Error && error.name === "ZodError") {
       return errorResponse(
         "EXTRACTION_PARSE_ERROR",
-        "La respuesta del modelo no tiene el formato esperado.",
-        502
+        "El texto extraído no tiene el formato esperado.",
+        502,
       );
     }
 
     return errorResponse(
       "EXTRACTION_FAILED",
       "Error al procesar la receta. Intentá de nuevo.",
-      502
+      502,
     );
   }
 }

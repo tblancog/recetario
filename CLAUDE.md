@@ -2,23 +2,24 @@
 
 ## Project overview
 
-A web app that lets Argentine patients photograph or upload a handwritten medical
-prescription and receive a plain-Spanish explanation of each medication, plus a
+A web app that lets Argentine patients upload an electronic medical prescription
+(PDF or image) and receive a plain-Spanish explanation of each medication, plus a
 live price comparison across major Argentine pharmacies.
 
-The handwritten recognition case is the core value. Typed or PDF prescriptions
-are already readable — this tool exists for the rushed, illegible doctor's
-handwriting that patients can't decipher.
+Argentina mandates electronic prescriptions (Ley 27.553). Prescriptions are typed,
+structured documents with standardized fields. The app uses OCR to extract text
+and a regex parser to identify medications.
 
 ## Architecture
 
-Two-step AI pipeline, kept intentionally separate so each model can be swapped
-independently:
+Two-step pipeline:
 
-1. **Extraction** — vision model reads the raw image and returns structured JSON
+1. **Extraction** — OCR reads the uploaded file (Tesseract.js for images, pdf-parse
+   for PDFs) and a regex parser converts the raw text into structured JSON
    (drug names, doses, frequency, special instructions, confidence per field).
-2. **Interpretation** — language model receives that JSON and returns a
-   patient-friendly explanation card in Spanish, including uncertainty callouts.
+2. **Interpretation** — on-demand per medication. When the user clicks "Explicame",
+   a language model (Groq free tier) generates a patient-friendly explanation card
+   in Spanish. This is a one-shot action per medication.
 
 Price comparison is a third, independent step that runs in parallel after
 extraction.
@@ -26,8 +27,9 @@ extraction.
 ## Tech stack
 
 - **Frontend**: Next.js 15 (App Router), TypeScript, Tailwind CSS
-- **Extraction model**: Google Gemini 1.5 Flash (vision, cheap, generous free tier)
-- **Interpretation model**: Claude claude-haiku-4-5-20251001 (fast, cheap, Spanish quality)
+- **Extraction**: Tesseract.js (OCR for images) + pdf-parse (text extraction for PDFs)
+- **Text parsing**: Regex-based parser for Argentine electronic prescription format
+- **Interpretation model**: Groq — `llama-3.3-70b-versatile` (on-demand, free tier)
 - **Price scraping**: Playwright or Cheerio against Farmacity / Dr. Ahorro / Vivo Más
 - **Deployment**: Vercel
 
@@ -51,14 +53,15 @@ extraction.
 ```
 /app
   /api
-    /extract        POST — receives image, calls Gemini, returns raw extraction JSON
-    /interpret      POST — receives extraction JSON, calls Claude, returns explanation cards
+    /extract        POST — receives file, runs OCR/PDF parse, returns raw extraction JSON
+    /interpret      POST — receives extraction JSON, calls Groq, returns explanation cards
     /prices         POST — receives drug names[], returns price comparison data
-  /upload           Upload screen (page.tsx)
-  /results          Results screen (page.tsx + components)
+  page.tsx          Single-page app with state machine
+  /components       UI components (UploadForm, ExtractionCard, MedicationCard, etc.)
 /lib
-  /gemini.ts        Gemini client and extraction prompt
-  /claude.ts        Claude client and interpretation prompt
+  /ocr.ts           Tesseract.js + pdf-parse OCR module
+  /parser.ts        Regex-based prescription text parser
+  /claude.ts        Groq client and interpretation prompt
   /scraper.ts       Pharmacy price scraping logic
 /types
   /prescription.ts  Shared TypeScript types for extraction and interpretation
@@ -66,8 +69,8 @@ extraction.
 
 ## Prompt files
 
-The AI prompts live in `/lib/gemini.ts` and `/lib/claude.ts` as exported constants,
-not inline strings. This makes them easy to find, version, and iterate on without
+The AI interpretation prompt lives in `/lib/claude.ts` as an exported constant,
+not an inline string. This makes it easy to find, version, and iterate on without
 touching API logic.
 
 ## Code style

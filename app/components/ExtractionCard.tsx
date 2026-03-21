@@ -1,5 +1,6 @@
-import type { ExtractedMedication } from "@/types/prescription";
+import type { ExtractedMedication, MedicationCard as MedicationCardType } from "@/types/prescription";
 import { ConfidenceBadge } from "./ConfidenceBadge";
+import { MedicationCard } from "./MedicationCard";
 
 function FieldDisplay({
   label,
@@ -31,8 +32,14 @@ function FieldDisplay({
 
 export function ExtractionCard({
   medication,
+  onExplain,
+  explanation,
+  isExplaining,
 }: {
   medication: ExtractedMedication;
+  onExplain: () => void;
+  explanation: MedicationCardType | null;
+  isExplaining: boolean;
 }) {
   // Determine worst confidence for border color
   const allConfidences = [
@@ -79,6 +86,28 @@ export function ExtractionCard({
       {medication.isControlledSubstance && (
         <div className="mt-2 bg-red-900/30 border border-red-700 rounded px-2 py-1 text-red-400 text-xs">
           Sustancia controlada — requiere receta especial
+        </div>
+      )}
+
+      {/* Explicame button — one-shot */}
+      {!explanation && !isExplaining && (
+        <button
+          onClick={onExplain}
+          className="mt-3 px-3 py-1.5 text-sm rounded-lg border border-blue-600 text-blue-400 hover:bg-blue-600/20 transition-colors"
+        >
+          Explicame
+        </button>
+      )}
+
+      {isExplaining && (
+        <div className="mt-3 text-sm text-gray-500 animate-pulse">
+          Generando explicación...
+        </div>
+      )}
+
+      {explanation && (
+        <div className="mt-3 border-t border-gray-800 pt-3">
+          <MedicationCard card={explanation} />
         </div>
       )}
     </div>

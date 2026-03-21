@@ -2,11 +2,13 @@
 
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a web app that reads handwritten Argentine prescriptions via Gemini vision, explains medications via Claude Haiku in Spanish, and shows mock pharmacy prices.
+**Goal:** Build a web app that reads Argentine electronic prescriptions (PDF/images) via OCR, explains medications on-demand via Groq free tier in Spanish, and shows mock pharmacy prices.
 
-**Architecture:** Single-page Next.js 15 app with three stateless API routes (extract, interpret, prices). Client orchestrates a sequential pipeline: upload → extract → display → interpret+prices in parallel → display. All types defined as Zod schemas with inferred TypeScript types.
+**Architecture:** Single-page Next.js 15 app with three stateless API routes (extract, interpret, prices). Client orchestrates: upload → OCR extract → display raw data → on-demand "Explicame" per medication → prices in parallel. All types defined as Zod schemas with inferred TypeScript types.
 
-**Tech Stack:** Next.js 15 (App Router), TypeScript, Tailwind CSS, Zod, @google/generative-ai, @anthropic-ai/sdk
+**Tech Stack:** Next.js 15 (App Router), TypeScript, Tailwind CSS, Zod, tesseract.js, pdf-parse, groq-sdk
+
+**Updated 2026-03-20:** Pivoted from AI vision (Gemini/Claude) to OCR (Tesseract.js + pdf-parse) for extraction, per Argentina's electronic prescription mandate (Ley 27.553). Interpretation is now on-demand per medication via Groq free tier.
 
 **Spec:** `docs/superpowers/specs/2026-03-20-recetario-design.md`
 

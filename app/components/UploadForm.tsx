@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ACCEPTED_IMAGE_TYPES, MAX_FILE_SIZE, MAX_USER_CONTEXT_LENGTH } from "@/types/prescription";
+import { ACCEPTED_FILE_TYPES, MAX_FILE_SIZE, MAX_USER_CONTEXT_LENGTH } from "@/types/prescription";
 
 interface UploadFormProps {
   onSubmit: (file: File, context: string | null) => void;
@@ -23,11 +23,11 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
   }, [preview]);
 
   const validateFile = useCallback((f: File): string | null => {
-    if (!ACCEPTED_IMAGE_TYPES.includes(f.type as typeof ACCEPTED_IMAGE_TYPES[number])) {
-      return "Solo se aceptan imágenes JPEG, PNG o WebP.";
+    if (!ACCEPTED_FILE_TYPES.includes(f.type as typeof ACCEPTED_FILE_TYPES[number])) {
+      return "Solo se aceptan archivos PDF.";
     }
     if (f.size > MAX_FILE_SIZE) {
-      return "La imagen no puede superar los 5 MB.";
+      return "El PDF no puede superar los 5 MB.";
     }
     return null;
   }, []);
@@ -67,12 +67,14 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
     onSubmit(file, context.trim() || null);
   };
 
+  const isPdf = file?.type === "application/pdf";
+
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-lg mx-auto space-y-6">
       <div className="text-center">
         <h1 className="text-2xl font-bold mb-1">Recetario</h1>
         <p className="text-gray-400 text-sm">
-          Subí una foto de tu receta médica y te explicamos qué dice
+          Subí el PDF de tu receta electrónica y te explicamos qué dice
         </p>
       </div>
 
@@ -99,13 +101,19 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
             : "border-gray-600 hover:border-gray-400 bg-gray-900/50"
         }`}
       >
-        {preview ? (
+        {preview && !isPdf ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={preview}
             alt="Vista previa de la receta"
             className="max-h-48 mx-auto rounded"
           />
+        ) : file && isPdf ? (
+          <div className="flex flex-col items-center gap-2">
+            <div className="text-4xl">📄</div>
+            <p className="text-gray-300 text-sm font-medium">{file.name}</p>
+            <p className="text-gray-500 text-xs">PDF seleccionado</p>
+          </div>
         ) : (
           <>
             <div className="text-3xl mb-2">+</div>
@@ -113,14 +121,14 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
               Arrastrá tu receta acá o tocá para seleccionar
             </p>
             <p className="text-gray-500 text-xs mt-1">
-              JPEG, PNG o WebP · Máximo 5 MB
+              Solo PDF · Máximo 5 MB
             </p>
           </>
         )}
         <input
           ref={inputRef}
           type="file"
-          accept={ACCEPTED_IMAGE_TYPES.join(",")}
+          accept={ACCEPTED_FILE_TYPES.join(",")}
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) handleFile(f);
