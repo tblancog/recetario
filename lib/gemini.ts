@@ -2,10 +2,12 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { ExtractionResultSchema, MAX_USER_CONTEXT_LENGTH } from "@/types/prescription";
 import type { ExtractionResult } from "@/types/prescription";
 
-if (!process.env.GOOGLE_API_KEY) {
-  throw new Error("GOOGLE_API_KEY environment variable is not set");
+function getGeminiClient(): GoogleGenerativeAI {
+  if (!process.env.GOOGLE_API_KEY) {
+    throw new Error("GOOGLE_API_KEY environment variable is not set");
+  }
+  return new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
 }
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY);
 
 export function sanitizeUserContext(input: string): string {
   // Truncate to max length
@@ -71,6 +73,7 @@ export async function extractPrescription(
   mimeType: string,
   userContext: string | null
 ): Promise<ExtractionResult> {
+  const genAI = getGeminiClient();
   const model = genAI.getGenerativeModel({
     model: "gemini-1.5-flash",
     generationConfig: {
