@@ -66,18 +66,24 @@ export type InterpretationResult = z.infer<typeof InterpretationResultSchema>;
 export const PharmacyNameSchema = z.enum(["Farmacity", "Dr. Ahorro", "Vivo Más"]);
 export type PharmacyName = z.infer<typeof PharmacyNameSchema>;
 
-export const PharmacyPriceSchema = z.object({
-  pharmacy: PharmacyNameSchema,
+export const PharmacyBranchSchema = z.object({
+  chain: PharmacyNameSchema,
+  branchName: z.string(),
+  address: z.string(),
   price: z.number().nullable(),
+  distanceKm: z.number().nullable(),
   url: z.string().nullable(),
-  isMockData: z.boolean(),
+  source: z.enum(["precios-claros", "scraper", "mock"]),
 });
-export type PharmacyPrice = z.infer<typeof PharmacyPriceSchema>;
+export type PharmacyBranch = z.infer<typeof PharmacyBranchSchema>;
 
 export const DrugPriceComparisonSchema = z.object({
   drugName: z.string(),
-  prices: z.array(PharmacyPriceSchema),
+  bestPerChain: z.array(PharmacyBranchSchema),
+  allBranches: z.array(PharmacyBranchSchema),
   queriedAt: z.string(),
+  locationUsed: z.enum(["gps", "fallback-bsas"]),
+  found: z.boolean(),
 });
 export type DrugPriceComparison = z.infer<typeof DrugPriceComparisonSchema>;
 
@@ -109,6 +115,8 @@ export type InterpretRequest = z.infer<typeof InterpretRequestSchema>;
 
 export const PriceRequestSchema = z.object({
   drugNames: z.array(z.string()).min(1),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
 });
 export type PriceRequest = z.infer<typeof PriceRequestSchema>;
 
