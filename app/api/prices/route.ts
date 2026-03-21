@@ -16,8 +16,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { drugNames } = parseResult.data;
-    const comparisons = generateMockPrices(drugNames);
+    const { drugNames, lat, lng } = parseResult.data;
+    const locationUsed =
+      lat !== undefined && lng !== undefined ? "gps" : "fallback-bsas";
+
+    // TODO(chunk-2): replace with real scraper once lib/scraper.ts is implemented
+    const comparisons = generateMockPrices(drugNames, locationUsed);
 
     return successResponse({ comparisons });
   } catch (error) {
