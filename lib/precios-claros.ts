@@ -3,6 +3,7 @@ import type { PharmacyBranch, PharmacyName } from "@/types/prescription";
 const BASE_URL = "https://d3e6htiiul5ek9.cloudfront.net";
 // alt: https://api.preciosclaros.gob.ar
 const TIMEOUT_MS = 2000;
+const PRICES_TIMEOUT_MS = 3000;
 
 // Maps Precios Claros banner names to our PharmacyName enum.
 const BANNER_MAP: Record<string, PharmacyName> = {
@@ -38,7 +39,11 @@ async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
   }
 }
 
-/** Step 1: resolve drug name → product IDs. Returns [] if none found. */
+/**
+ * Resolve drug name → Precios Claros product IDs.
+ * @returns Array of product IDs (empty if none found).
+ * @throws If the API responds with a non-ok status or the request times out.
+ */
 export async function searchDrug(drugName: string): Promise<string[]> {
   const url = `${BASE_URL}/prod/productos?string=${encodeURIComponent(drugName)}&limit=10`;
   const res = await fetchWithTimeout(url, TIMEOUT_MS);
@@ -46,7 +51,11 @@ export async function searchDrug(drugName: string): Promise<string[]> {
   return (data.productos ?? []).map((p) => p.id);
 }
 
-/** Step 2: for a product ID + location, get nearby pharmacy branches with prices. */
+/**
+ * Fetch nearby pharmacy branches with prices for a given product ID and location.
+ * @returns Array of PharmacyBranch (empty if none found or chain is not in BANNER_MAP).
+ * @throws If the API responds with a non-ok status or the request times out.
+ */
 export async function getPricesNearby(
   productId: string,
   location: { lat: number; lng: number }
@@ -54,7 +63,7 @@ export async function getPricesNearby(
   const url =
     `${BASE_URL}/prod/sucursales-productos?string=${encodeURIComponent(productId)}` +
     `&lat=${location.lat}&lng=${location.lng}&limit=50&offset=0`;
-  const res = await fetchWithTimeout(url, 3000);
+  const res = await fetchWithTimeout(url, PRICES_TIMEOUT_MS);
   const data = (await res.json()) as {
     sucursales?: {
       sucursalNombre: string;
