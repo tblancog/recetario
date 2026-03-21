@@ -217,6 +217,7 @@ export default function Home() {
           .catch(() => priceDispatch({ type: "PRICES_ERROR" }));
       }
     } catch (err) {
+      URL.revokeObjectURL(preview);
       dispatch({
         type: "EXTRACTION_ERROR",
         error: err instanceof Error ? err.message : "Error desconocido",
