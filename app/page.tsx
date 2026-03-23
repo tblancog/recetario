@@ -200,10 +200,8 @@ export default function Home() {
         .filter((name): name is string => name !== null);
 
       if (drugNames.length > 0) {
-        priceDispatch({ type: "START_PRICES" });
-        callPrices(drugNames)
-          .then((data) => priceDispatch({ type: "PRICES_SUCCESS", data }))
-          .catch(() => priceDispatch({ type: "PRICES_ERROR" }));
+        setPendingDrugNames(drugNames);
+        setLocationState({ status: "pending" });
       }
     } catch (err) {
       URL.revokeObjectURL(preview);
@@ -211,6 +209,16 @@ export default function Home() {
         type: "EXTRACTION_ERROR",
         error: err instanceof Error ? err.message : "Error desconocido",
       });
+    }
+  };
+
+  const handleLocationResolved = (coords: { lat: number; lng: number } | null) => {
+    setLocationState({ status: "resolved", coords });
+    if (pendingDrugNames.length > 0) {
+      priceDispatch({ type: "START_PRICES" });
+      callPrices(pendingDrugNames, coords)
+        .then((data) => priceDispatch({ type: "PRICES_SUCCESS", data }))
+        .catch(() => priceDispatch({ type: "PRICES_ERROR" }));
     }
   };
 
@@ -235,6 +243,8 @@ export default function Home() {
     }
     dispatch({ type: "RESET" });
     priceDispatch({ type: "RESET" });
+    setLocationState({ status: "pending" });
+    setPendingDrugNames([]);
   };
 
   return (
@@ -292,9 +302,14 @@ export default function Home() {
             )}
           </div>
 
+          {/* Location Banner */}
+          {locationState.status === "pending" && pendingDrugNames.length > 0 && (
+            <LocationBanner onResolved={handleLocationResolved} />
+          )}
+
           {/* Prices */}
           {priceState.status === "loading" && (
-            <div className="text-gray-500 text-sm animate-pulse">
+            <div className="text-sm text-gray-500 animate-pulse">
               Buscando precios...
             </div>
           )}
@@ -302,7 +317,7 @@ export default function Home() {
             <PriceComparison data={priceState.data} />
           )}
           {priceState.status === "error" && (
-            <p className="text-gray-500 text-sm">
+            <p className="text-sm text-gray-500">
               No se pudieron obtener precios en este momento.
             </p>
           )}
