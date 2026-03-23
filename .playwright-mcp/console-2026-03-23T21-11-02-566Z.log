@@ -1,0 +1,4 @@
+[   30174ms] TypeError: Cannot read properties of null (reading 'style')
+    at https://www.alfabeta.net/precio/:58:73
+[   30374ms] TypeError: Cannot read properties of null (reading 'style')
+    at https://www.alfabeta.net/precio/:640:66

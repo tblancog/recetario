@@ -3,48 +3,53 @@ import { fetchPrices } from "@/lib/scraper";
 
 const LOCATION = { lat: -34.6037, lng: -58.3816, locationUsed: "fallback-bsas" as const };
 
-vi.mock("@/lib/precios-claros", () => ({
-  searchDrug: vi.fn(),
-  getPricesNearby: vi.fn(),
+vi.mock("@/lib/farmacity-api", () => ({
+  searchFarmacityApi: vi.fn(),
 }));
 vi.mock("@/lib/farmacity-scraper", () => ({
   scrapeFarmacity: vi.fn(),
 }));
+vi.mock("@/lib/price-cache", () => {
+  const store = new Map<string, unknown>();
+  return {
+    getCached: vi.fn((name: string) => store.get(name.toLowerCase().trim()) ?? null),
+    setCached: vi.fn((name: string, data: unknown) => { store.set(name.toLowerCase().trim(), data); }),
+  };
+});
 
 describe("fetchPrices", () => {
-  beforeEach(() => { vi.clearAllMocks(); });
-
-  it("uses Precios Claros when it returns results", async () => {
-    const { searchDrug, getPricesNearby } = await import("@/lib/precios-claros");
-    const { scrapeFarmacity } = await import("@/lib/farmacity-scraper");
-    vi.mocked(searchDrug).mockResolvedValue(["ean123"]);
-    vi.mocked(getPricesNearby).mockResolvedValue([
-      { chain: "Farmacity", branchName: "Farmacity X", address: "Calle 1", price: 3000, distanceKm: 1.5, url: null, source: "precios-claros" },
-    ]);
-    vi.mocked(scrapeFarmacity).mockResolvedValue(null);
-
-    const result = await fetchPrices(["Amoxicilina"], LOCATION);
-    expect(result[0].found).toBe(true);
-    expect(result[0].allBranches[0].source).toBe("precios-claros");
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it("falls back to Farmacity when Precios Claros returns no EANs", async () => {
-    const { searchDrug } = await import("@/lib/precios-claros");
-    const { scrapeFarmacity } = await import("@/lib/farmacity-scraper");
-    vi.mocked(searchDrug).mockResolvedValue([]);
-    vi.mocked(scrapeFarmacity).mockResolvedValue(
-      { chain: "Farmacity", branchName: "Farmacity (web)", address: "", price: 4500, distanceKm: null, url: null, source: "scraper" }
-    );
+  it("uses Farmacity VTEX API as primary source", async () => {
+    const { searchFarmacityApi } = await import("@/lib/farmacity-api");
+    vi.mocked(searchFarmacityApi).mockResolvedValue([
+      { chain: "Farmacity", branchName: "Ibupirac 400mg", address: "", price: 3000, distanceKm: null, url: "https://farmacity.com/ibu", source: "farmacity" },
+    ]);
 
     const result = await fetchPrices(["Ibuprofeno"], LOCATION);
     expect(result[0].found).toBe(true);
-    expect(result[0].allBranches[0].source).toBe("scraper");
+    expect(result[0].allBranches[0].source).toBe("farmacity");
+  });
+
+  it("falls back to scraper when API fails", async () => {
+    const { searchFarmacityApi } = await import("@/lib/farmacity-api");
+    const { scrapeFarmacity } = await import("@/lib/farmacity-scraper");
+    vi.mocked(searchFarmacityApi).mockRejectedValue(new Error("timeout"));
+    vi.mocked(scrapeFarmacity).mockResolvedValue([
+      { chain: "Farmacity", branchName: "Amoxicilina 500mg", address: "", price: 4500, distanceKm: null, url: null, source: "farmacity" },
+    ]);
+
+    const result = await fetchPrices(["Amoxicilina"], LOCATION);
+    expect(result[0].found).toBe(true);
+    expect(result[0].allBranches[0].price).toBe(4500);
   });
 
   it("returns found: false when both sources fail", async () => {
-    const { searchDrug } = await import("@/lib/precios-claros");
+    const { searchFarmacityApi } = await import("@/lib/farmacity-api");
     const { scrapeFarmacity } = await import("@/lib/farmacity-scraper");
-    vi.mocked(searchDrug).mockRejectedValue(new Error("timeout"));
+    vi.mocked(searchFarmacityApi).mockRejectedValue(new Error("timeout"));
     vi.mocked(scrapeFarmacity).mockResolvedValue(null);
 
     const result = await fetchPrices(["UnknownDrug"], LOCATION);
@@ -53,12 +58,25 @@ describe("fetchPrices", () => {
   });
 
   it("processes multiple drugs", async () => {
-    const { searchDrug } = await import("@/lib/precios-claros");
+    const { searchFarmacityApi } = await import("@/lib/farmacity-api");
+    vi.mocked(searchFarmacityApi).mockResolvedValue([]);
     const { scrapeFarmacity } = await import("@/lib/farmacity-scraper");
-    vi.mocked(searchDrug).mockResolvedValue([]);
     vi.mocked(scrapeFarmacity).mockResolvedValue(null);
 
     const result = await fetchPrices(["Drug1", "Drug2", "Drug3"], LOCATION);
     expect(result).toHaveLength(3);
+  });
+
+  it("uses cache on second call for same drug", async () => {
+    const { searchFarmacityApi } = await import("@/lib/farmacity-api");
+    vi.mocked(searchFarmacityApi).mockResolvedValue([
+      { chain: "Farmacity", branchName: "Paracetamol 500mg", address: "", price: 2000, distanceKm: null, url: null, source: "farmacity" },
+    ]);
+
+    await fetchPrices(["Paracetamol"], LOCATION);
+    vi.mocked(searchFarmacityApi).mockClear();
+
+    await fetchPrices(["Paracetamol"], LOCATION);
+    expect(searchFarmacityApi).not.toHaveBeenCalled();
   });
 });

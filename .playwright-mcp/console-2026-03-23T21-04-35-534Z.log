@@ -1,0 +1,10 @@
+[   15098ms] TypeError: Cannot read properties of undefined (reading 'value')
+    at validaParamPr (https://www.alfabeta.net/js/validation.js:20:36)
+    at HTMLFormElement.onsubmit (https://www.alfabeta.net/precio/:228:120)
+[   15227ms] [ERROR] Mixed Content: The page at 'https://www.alfabeta.net/precio/srv' was loaded over HTTPS, but requested an insecure stylesheet 'http://fonts.googleapis.com/css?family=Roboto'. This request has been blocked; the content must be served over HTTPS. @ https://www.alfabeta.net/precio/srv:299
+[   45205ms] TypeError: Cannot read properties of null (reading 'style')
+    at https://www.alfabeta.net/precio/srv:67:73
+[   45403ms] TypeError: Cannot read properties of null (reading 'style')
+    at https://www.alfabeta.net/precio/srv:753:66
+[   88166ms] TypeError: Cannot read properties of null (reading 'style')
+    at https://www.alfabeta.net/precio/rosuvastatina-richet.html:1298:66

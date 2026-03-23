@@ -1,11 +1,10 @@
 "use client";
 
-import { useReducer, useState } from "react";
+import { useReducer } from "react";
 import { UploadForm } from "./components/UploadForm";
 import { PrescriptionPreview } from "./components/PrescriptionPreview";
 import { ExtractionCard } from "./components/ExtractionCard";
 import { PriceComparison } from "./components/PriceComparison";
-import { LocationBanner } from "./components/LocationBanner";
 import { ErrorBanner } from "./components/ErrorBanner";
 import type {
   ExtractionResult,
@@ -49,17 +48,12 @@ type PriceAction =
   | { type: "PRICES_ERROR" }
   | { type: "RESET" };
 
-type LocationState =
-  | { status: "pending" }
-  | { status: "resolved"; coords: { lat: number; lng: number } | null };
-
 function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case "START_EXTRACTION":
       return {
         phase: "extracting",
         preview: action.preview,
-        
         context: action.context,
       };
     case "EXTRACTION_SUCCESS":
@@ -68,7 +62,6 @@ function appReducer(state: AppState, action: AppAction): AppState {
         phase: "extracted",
         extraction: action.extraction,
         preview: state.preview,
-        
         context: state.context,
         explanations: {},
         explaining: {},
@@ -159,17 +152,11 @@ async function callInterpretSingle(
   return json.data.cards[0] as MedicationCard;
 }
 
-async function callPrices(
-  drugNames: string[],
-  coords: { lat: number; lng: number } | null
-) {
+async function callPrices(drugNames: string[]) {
   const res = await fetch("/api/prices", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      drugNames,
-      ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
-    }),
+    body: JSON.stringify({ drugNames }),
   });
   const json = await res.json();
   if (!json.success) throw new Error(json.error?.message ?? "Error de precios");
@@ -183,8 +170,6 @@ export default function Home() {
   const [priceState, priceDispatch] = useReducer(priceReducer, {
     status: "idle",
   });
-  const [locationState, setLocationState] = useState<LocationState>({ status: "pending" });
-  const [pendingDrugNames, setPendingDrugNames] = useState<string[]>([]);
 
   const handleSubmit = async (file: File, context: string | null) => {
     const preview = URL.createObjectURL(file);
@@ -194,14 +179,16 @@ export default function Home() {
       const extraction = await callExtract(file, context);
       dispatch({ type: "EXTRACTION_SUCCESS", extraction });
 
-      // Fire prices in parallel
+      // Fire prices immediately after extraction (no location wait)
       const drugNames = extraction.medications
-        .map((m) => m.name.value)
+        .map((m) => m.genericName.value ?? m.name.value)
         .filter((name): name is string => name !== null);
 
       if (drugNames.length > 0) {
-        setPendingDrugNames(drugNames);
-        setLocationState({ status: "pending" });
+        priceDispatch({ type: "START_PRICES" });
+        callPrices(drugNames)
+          .then((data) => priceDispatch({ type: "PRICES_SUCCESS", data }))
+          .catch(() => priceDispatch({ type: "PRICES_ERROR" }));
       }
     } catch (err) {
       URL.revokeObjectURL(preview);
@@ -209,16 +196,6 @@ export default function Home() {
         type: "EXTRACTION_ERROR",
         error: err instanceof Error ? err.message : "Error desconocido",
       });
-    }
-  };
-
-  const handleLocationResolved = (coords: { lat: number; lng: number } | null) => {
-    setLocationState({ status: "resolved", coords });
-    if (pendingDrugNames.length > 0) {
-      priceDispatch({ type: "START_PRICES" });
-      callPrices(pendingDrugNames, coords)
-        .then((data) => priceDispatch({ type: "PRICES_SUCCESS", data }))
-        .catch(() => priceDispatch({ type: "PRICES_ERROR" }));
     }
   };
 
@@ -243,8 +220,6 @@ export default function Home() {
     }
     dispatch({ type: "RESET" });
     priceDispatch({ type: "RESET" });
-    setLocationState({ status: "pending" });
-    setPendingDrugNames([]);
   };
 
   return (
@@ -301,11 +276,6 @@ export default function Home() {
               </p>
             )}
           </div>
-
-          {/* Location Banner */}
-          {locationState.status === "pending" && pendingDrugNames.length > 0 && (
-            <LocationBanner onResolved={handleLocationResolved} />
-          )}
 
           {/* Prices */}
           {priceState.status === "loading" && (

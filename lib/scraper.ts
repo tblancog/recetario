@@ -1,5 +1,7 @@
-import { searchDrug, getPricesNearby } from "@/lib/precios-claros";
+import { searchFarmacityApi } from "@/lib/farmacity-api";
 import { scrapeFarmacity } from "@/lib/farmacity-scraper";
+import { searchAlfabeta } from "@/lib/alfabeta-scraper";
+import { getCached, setCached } from "@/lib/price-cache";
 import type { DrugPriceComparison, PharmacyBranch } from "@/types/prescription";
 
 interface Location {
@@ -8,60 +10,78 @@ interface Location {
   locationUsed: "gps" | "fallback-bsas";
 }
 
-async function fetchOneDrug(drugName: string, location: Location): Promise<DrugPriceComparison> {
-  const now = new Date().toISOString();
-  let allBranches: PharmacyBranch[] = [];
-
+async function fetchFarmacity(drugName: string): Promise<PharmacyBranch[]> {
   try {
-    const eans = await searchDrug(drugName);
-    if (eans.length > 0) {
-      const results = await Promise.allSettled(
-        eans.map((ean) => getPricesNearby(ean, { lat: location.lat, lng: location.lng }))
-      );
-      allBranches = results
-        .filter((r): r is PromiseFulfilledResult<PharmacyBranch[]> => r.status === "fulfilled")
-        .flatMap((r) => r.value);
-    }
-  } catch {
-    // Precios Claros unavailable — fall through to scraper
+    const branches = await searchFarmacityApi(drugName);
+    if (branches.length > 0) return branches;
+  } catch (err) {
+    console.error("[scraper] Farmacity API failed for", drugName, err);
   }
 
-  // Deduplicate by chain+branchName, keep lowest price
-  const seen = new Map<string, PharmacyBranch>();
-  for (const b of allBranches) {
-    const key = `${b.chain}::${b.branchName}`;
-    const existing = seen.get(key);
-    if (!existing || (b.price ?? Infinity) < (existing.price ?? Infinity)) {
-      seen.set(key, b);
-    }
-  }
-  allBranches = [...seen.values()];
-
-  // Fallback: scrape Farmacity if no results yet
-  if (allBranches.length === 0) {
-    const scraped = await scrapeFarmacity(drugName);
-    if (scraped) allBranches.push(scraped);
-  }
-
-  if (allBranches.length === 0) {
-    return { drugName, bestPerChain: [], allBranches: [], queriedAt: now, locationUsed: location.locationUsed, found: false };
-  }
-
-  // Sort allBranches by distanceKm (nulls last)
-  allBranches.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
-
-  // bestPerChain: cheapest branch per chain, sorted cheapest first
-  const chains = [...new Set(allBranches.map((b) => b.chain))];
-  const bestPerChain = chains
-    .map((chain) => {
-      const chainBranches = allBranches.filter((b) => b.chain === chain);
-      return chainBranches.reduce((best, b) => (b.price ?? Infinity) < (best.price ?? Infinity) ? b : best);
-    })
-    .sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
-
-  return { drugName, bestPerChain, allBranches, queriedAt: now, locationUsed: location.locationUsed, found: true };
+  const scraped = await scrapeFarmacity(drugName);
+  return scraped ?? [];
 }
 
-export async function fetchPrices(drugNames: string[], location: Location): Promise<DrugPriceComparison[]> {
+function buildBestPerChain(branches: PharmacyBranch[]): PharmacyBranch[] {
+  const byChain = new Map<string, PharmacyBranch>();
+  for (const branch of branches) {
+    const existing = byChain.get(branch.chain);
+    if (
+      !existing ||
+      (branch.price ?? Infinity) < (existing.price ?? Infinity)
+    ) {
+      byChain.set(branch.chain, branch);
+    }
+  }
+  return Array.from(byChain.values());
+}
+
+async function fetchOneDrug(
+  drugName: string,
+  location: Location,
+): Promise<DrugPriceComparison> {
+  const now = new Date().toISOString();
+
+  const cached = getCached(drugName);
+  if (cached) return cached;
+
+  // Run Farmacity and Alfabeta in parallel
+  const [farmacityBranches, alfabetaBranches] = await Promise.all([
+    fetchFarmacity("prime"),
+    searchAlfabeta("prime"),
+  ]);
+
+  const allBranches = [...farmacityBranches, ...alfabetaBranches].sort(
+    (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity),
+  );
+
+  if (allBranches.length === 0) {
+    return {
+      drugName,
+      bestPerChain: [],
+      allBranches: [],
+      queriedAt: now,
+      locationUsed: location.locationUsed,
+      found: false,
+    };
+  }
+
+  const result: DrugPriceComparison = {
+    drugName,
+    bestPerChain: buildBestPerChain(allBranches),
+    allBranches,
+    queriedAt: now,
+    locationUsed: location.locationUsed,
+    found: true,
+  };
+
+  setCached(drugName, result);
+  return result;
+}
+
+export async function fetchPrices(
+  drugNames: string[],
+  location: Location,
+): Promise<DrugPriceComparison[]> {
   return Promise.all(drugNames.map((name) => fetchOneDrug(name, location)));
 }

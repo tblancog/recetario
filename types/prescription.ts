@@ -63,7 +63,7 @@ export type InterpretationResult = z.infer<typeof InterpretationResultSchema>;
 
 // --- Prices ---
 
-export const PharmacyNameSchema = z.enum(["Farmacity", "Dr. Ahorro", "Vivo Más"]);
+export const PharmacyNameSchema = z.enum(["Farmacity", "Dr. Ahorro", "Precio Sugerido"]);
 export type PharmacyName = z.infer<typeof PharmacyNameSchema>;
 
 export const PharmacyBranchSchema = z.object({
@@ -73,7 +73,7 @@ export const PharmacyBranchSchema = z.object({
   price: z.number().nullable(),
   distanceKm: z.number().nullable(),
   url: z.string().nullable(),
-  source: z.enum(["precios-claros", "scraper", "mock"]),
+  source: z.enum(["precios-claros", "scraper", "farmacity", "alfabeta", "mock"]),
 });
 export type PharmacyBranch = z.infer<typeof PharmacyBranchSchema>;
 

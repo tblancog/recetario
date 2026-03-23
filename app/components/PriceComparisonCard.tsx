@@ -42,10 +42,24 @@ function BranchRow({
             {branch.distanceKm !== null && ` · ${branch.distanceKm} km`}
           </div>
         )}
-        {branch.source === "scraper" && (
-          <span className="mt-0.5 inline-block rounded bg-amber-900/50 px-1.5 py-0.5 text-xs text-amber-400">
-            Precio web — sin dirección
+        {(branch.source === "farmacity" || branch.source === "scraper") && (
+          <span className="mt-0.5 inline-block rounded bg-blue-900/50 px-1.5 py-0.5 text-xs text-blue-400">
+            Precio online
           </span>
+        )}
+        {branch.url && (
+          <a
+            href={branch.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-0.5 block truncate text-xs text-blue-500 hover:text-blue-400"
+          >
+            {branch.source === "alfabeta"
+              ? "Ver en Alfabeta"
+              : branch.source === "farmacity" || branch.source === "scraper"
+                ? "Ver en Farmacity"
+                : "Ver precio"}
+          </a>
         )}
       </div>
       <div
@@ -61,9 +75,6 @@ function BranchRow({
 
 export function PriceComparisonCard({ comparison }: { comparison: DrugPriceComparison }) {
   const [expanded, setExpanded] = useState(false);
-
-  const locationLabel =
-    comparison.locationUsed === "gps" ? "usando tu ubicación" : "Buenos Aires";
 
   if (!comparison.found) {
     return (
@@ -85,7 +96,6 @@ export function PriceComparisonCard({ comparison }: { comparison: DrugPriceCompa
     <div className="rounded-lg bg-gray-900 p-4">
       <div className="mb-3 flex items-center justify-between">
         <h4 className="font-semibold">{comparison.drugName}</h4>
-        <span className="text-xs text-gray-500">📍 {locationLabel}</span>
       </div>
 
       <div className="space-y-1.5">
@@ -96,7 +106,7 @@ export function PriceComparisonCard({ comparison }: { comparison: DrugPriceCompa
 
       {expanded && (
         <div className="mt-3 space-y-1 border-t border-gray-800 pt-3">
-          <p className="mb-2 text-xs text-gray-500">Todas las sucursales cercanas</p>
+          <p className="mb-2 text-xs text-gray-500">Otras presentaciones</p>
           {comparison.allBranches
             .filter(
               (b) =>
@@ -104,9 +114,9 @@ export function PriceComparisonCard({ comparison }: { comparison: DrugPriceCompa
                   (best) => best.branchName === b.branchName && best.chain === b.chain
                 )
             )
-            .map((branch) => (
+            .map((branch, i) => (
               <BranchRow
-                key={`${branch.chain}-${branch.branchName}-${branch.distanceKm}`}
+                key={`${branch.chain}-${branch.branchName}-${i}`}
                 branch={branch}
                 isBest={false}
               />
@@ -120,8 +130,8 @@ export function PriceComparisonCard({ comparison }: { comparison: DrugPriceCompa
           className="mt-3 w-full text-center text-xs text-blue-400 hover:text-blue-300"
         >
           {expanded
-            ? "▲ Ocultar sucursales"
-            : `▼ Ver ${hiddenCount} sucursal${hiddenCount !== 1 ? "es" : ""} más`}
+            ? "▲ Ocultar presentaciones"
+            : `▼ Ver ${hiddenCount} presentacion${hiddenCount !== 1 ? "es" : ""} más`}
         </button>
       )}
     </div>
