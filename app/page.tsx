@@ -1,10 +1,11 @@
 "use client";
 
-import { useReducer } from "react";
+import { useReducer, useState } from "react";
 import { UploadForm } from "./components/UploadForm";
 import { PrescriptionPreview } from "./components/PrescriptionPreview";
 import { ExtractionCard } from "./components/ExtractionCard";
 import { PriceComparison } from "./components/PriceComparison";
+import { LocationBanner } from "./components/LocationBanner";
 import { ErrorBanner } from "./components/ErrorBanner";
 import type {
   ExtractionResult,
@@ -47,6 +48,10 @@ type PriceAction =
   | { type: "PRICES_SUCCESS"; data: PriceResult }
   | { type: "PRICES_ERROR" }
   | { type: "RESET" };
+
+type LocationState =
+  | { status: "pending" }
+  | { status: "resolved"; coords: { lat: number; lng: number } | null };
 
 function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
@@ -154,11 +159,17 @@ async function callInterpretSingle(
   return json.data.cards[0] as MedicationCard;
 }
 
-async function callPrices(drugNames: string[]) {
+async function callPrices(
+  drugNames: string[],
+  coords: { lat: number; lng: number } | null
+) {
   const res = await fetch("/api/prices", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ drugNames }),
+    body: JSON.stringify({
+      drugNames,
+      ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
+    }),
   });
   const json = await res.json();
   if (!json.success) throw new Error(json.error?.message ?? "Error de precios");
@@ -172,6 +183,8 @@ export default function Home() {
   const [priceState, priceDispatch] = useReducer(priceReducer, {
     status: "idle",
   });
+  const [locationState, setLocationState] = useState<LocationState>({ status: "pending" });
+  const [pendingDrugNames, setPendingDrugNames] = useState<string[]>([]);
 
   const handleSubmit = async (file: File, context: string | null) => {
     const preview = URL.createObjectURL(file);
