@@ -26,6 +26,14 @@ export class RateLimiter {
 
   check(ip: string): RateLimitResult {
     const now = Date.now();
+
+    // Evict expired entries to prevent unbounded memory growth
+    for (const [key, val] of this.store) {
+      if (now - val.windowStart >= this.windowMs) {
+        this.store.delete(key);
+      }
+    }
+
     const entry = this.store.get(ip);
 
     if (!entry || now - entry.windowStart >= this.windowMs) {
