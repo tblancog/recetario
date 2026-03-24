@@ -51,11 +51,7 @@ type PriceAction =
 function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case "START_EXTRACTION":
-      return {
-        phase: "extracting",
-        preview: action.preview,
-        context: action.context,
-      };
+      return { phase: "extracting", preview: action.preview, context: action.context };
     case "EXTRACTION_SUCCESS":
       if (state.phase !== "extracting") return state;
       return {
@@ -70,10 +66,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return { phase: "extractionError", error: action.error };
     case "START_EXPLAIN":
       if (state.phase !== "extracted") return state;
-      return {
-        ...state,
-        explaining: { ...state.explaining, [action.index]: true },
-      };
+      return { ...state, explaining: { ...state.explaining, [action.index]: true } };
     case "EXPLAIN_SUCCESS":
       if (state.phase !== "extracted") return state;
       return {
@@ -83,10 +76,7 @@ function appReducer(state: AppState, action: AppAction): AppState {
       };
     case "EXPLAIN_ERROR":
       if (state.phase !== "extracted") return state;
-      return {
-        ...state,
-        explaining: { ...state.explaining, [action.index]: false },
-      };
+      return { ...state, explaining: { ...state.explaining, [action.index]: false } };
     case "RESET":
       return { phase: "idle" };
     default:
@@ -115,7 +105,6 @@ async function callExtract(file: File, context: string | null) {
   const formData = new FormData();
   formData.append("file", file);
   if (context) formData.append("userContext", context);
-
   const res = await fetch("/api/extract", { method: "POST", body: formData });
   const json = await res.json();
   if (!json.success) throw new Error(json.error?.message ?? "Error de extracción");
@@ -134,7 +123,6 @@ async function callInterpretSingle(
     detectedSpecialty: extraction.detectedSpecialty,
     detectedInstitution: extraction.detectedInstitution,
   };
-
   const res = await fetch("/api/interpret", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -165,11 +153,50 @@ async function callPrices(drugNames: string[]) {
 
 // --- Page Component ---
 
+function ResultsHeader({ onReset }: { onReset: () => void }) {
+  return (
+    <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
+      <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
+            </svg>
+          </div>
+          <span className="font-bold text-slate-900 tracking-tight">Recetario</span>
+        </div>
+        <button
+          onClick={onReset}
+          className="text-sm text-slate-500 hover:text-blue-600 font-medium transition-colors cursor-pointer"
+        >
+          Nueva receta
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function SkeletonCard() {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden animate-pulse">
+      <div className="h-1 bg-slate-200 w-full" />
+      <div className="p-6 space-y-4">
+        <div className="h-7 w-2/5 bg-slate-200 rounded-lg" />
+        <div className="h-4 w-1/3 bg-slate-100 rounded-lg" />
+        <div className="flex gap-2">
+          <div className="h-7 w-20 bg-slate-100 rounded-lg" />
+          <div className="h-7 w-28 bg-slate-100 rounded-lg" />
+          <div className="h-7 w-16 bg-slate-100 rounded-lg" />
+        </div>
+        <div className="h-11 bg-slate-100 rounded-xl mt-2" />
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const [state, dispatch] = useReducer(appReducer, { phase: "idle" });
-  const [priceState, priceDispatch] = useReducer(priceReducer, {
-    status: "idle",
-  });
+  const [priceState, priceDispatch] = useReducer(priceReducer, { status: "idle" });
 
   const handleSubmit = async (file: File, context: string | null) => {
     const preview = URL.createObjectURL(file);
@@ -179,7 +206,6 @@ export default function Home() {
       const extraction = await callExtract(file, context);
       dispatch({ type: "EXTRACTION_SUCCESS", extraction });
 
-      // Fire prices immediately after extraction (no location wait)
       const drugNames = extraction.medications
         .map((m) => m.genericName.value ?? m.name.value)
         .filter((name): name is string => name !== null);
@@ -202,105 +228,96 @@ export default function Home() {
   const handleExplain = (index: number) => {
     if (state.phase !== "extracted") return;
     if (state.explanations[index] || state.explaining[index]) return;
-
     dispatch({ type: "START_EXPLAIN", index });
-
     callInterpretSingle(state.extraction, index, state.context)
       .then((card) => dispatch({ type: "EXPLAIN_SUCCESS", index, card }))
       .catch(() => dispatch({ type: "EXPLAIN_ERROR", index }));
   };
 
   const handleReset = () => {
-    if (
-      state.phase !== "idle" &&
-      state.phase !== "extractionError" &&
-      "preview" in state
-    ) {
+    if (state.phase !== "idle" && state.phase !== "extractionError" && "preview" in state) {
       URL.revokeObjectURL(state.preview);
     }
     dispatch({ type: "RESET" });
     priceDispatch({ type: "RESET" });
   };
 
+  // --- Upload screen: full-viewport, no shell header ---
+  if (state.phase === "idle") {
+    return <UploadForm onSubmit={handleSubmit} disabled={false} />;
+  }
+
+  // --- All other states: shell with header ---
   return (
-    <main className="max-w-2xl mx-auto px-4 py-12">
-      {/* Upload Phase */}
-      {state.phase === "idle" && (
-        <UploadForm onSubmit={handleSubmit} disabled={false} />
-      )}
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <ResultsHeader onReset={handleReset} />
 
-      {/* Extracting */}
-      {state.phase === "extracting" && (
-        <div className="space-y-6">
-          <PrescriptionPreview src={state.preview} />
-          <div className="text-center text-gray-400 animate-pulse">
-            Leyendo la receta...
-          </div>
-        </div>
-      )}
+      <main className="flex-1 max-w-2xl mx-auto w-full px-4 py-8 space-y-6">
 
-      {/* Extraction Error */}
-      {state.phase === "extractionError" && (
-        <div className="space-y-4">
-          <ErrorBanner
-            message={state.error}
-            onRetry={handleReset}
-          />
-        </div>
-      )}
+        {/* Extracting */}
+        {state.phase === "extracting" && (
+          <>
+            <PrescriptionPreview src={state.preview} />
+            <p className="text-center text-slate-400 text-sm font-medium tracking-wide animate-pulse">
+              Leyendo la receta…
+            </p>
+            <SkeletonCard />
+            <SkeletonCard />
+          </>
+        )}
 
-      {/* Extracted — show results with per-medication explain */}
-      {state.phase === "extracted" && (
-        <div className="space-y-6">
-          <PrescriptionPreview src={state.preview} />
+        {/* Error */}
+        {state.phase === "extractionError" && (
+          <ErrorBanner message={state.error} onRetry={handleReset} />
+        )}
 
-          <div>
-            <h2 className="text-gray-400 text-sm mb-3">
-              Datos extraídos de la receta
-            </h2>
-            <div className="space-y-3">
-              {state.extraction.medications.map((med, i) => (
-                <ExtractionCard
-                  key={i}
-                  medication={med}
-                  onExplain={() => handleExplain(i)}
-                  explanation={state.explanations[i] ?? null}
-                  isExplaining={state.explaining[i] ?? false}
-                />
-              ))}
-            </div>
+        {/* Results */}
+        {state.phase === "extracted" && (
+          <>
+            <PrescriptionPreview src={state.preview} />
 
-            {state.extraction.rawPrescriptionNotes && (
-              <p className="text-gray-400 text-sm mt-3 italic">
-                Notas: {state.extraction.rawPrescriptionNotes}
+            <section>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">
+                Medicamentos detectados
+              </p>
+              <div className="space-y-4">
+                {state.extraction.medications.map((med, i) => (
+                  <ExtractionCard
+                    key={i}
+                    medication={med}
+                    onExplain={() => handleExplain(i)}
+                    explanation={state.explanations[i] ?? null}
+                    isExplaining={state.explaining[i] ?? false}
+                  />
+                ))}
+              </div>
+
+              {state.extraction.rawPrescriptionNotes && (
+                <p className="text-slate-400 text-sm mt-4 italic pl-4 border-l-2 border-slate-200">
+                  Notas: {state.extraction.rawPrescriptionNotes}
+                </p>
+              )}
+            </section>
+
+            {/* Prices */}
+            {priceState.status === "loading" && (
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden animate-pulse">
+                <div className="px-6 py-5 space-y-3">
+                  <div className="h-4 w-1/3 bg-slate-200 rounded-lg" />
+                  <div className="h-14 bg-slate-100 rounded-xl" />
+                  <div className="h-14 bg-slate-100 rounded-xl" />
+                </div>
+              </div>
+            )}
+            {priceState.status === "loaded" && <PriceComparison data={priceState.data} />}
+            {priceState.status === "error" && (
+              <p className="text-sm text-slate-400 text-center py-2">
+                No se pudieron obtener precios en este momento.
               </p>
             )}
-          </div>
-
-          {/* Prices */}
-          {priceState.status === "loading" && (
-            <div className="text-sm text-gray-500 animate-pulse">
-              Buscando precios...
-            </div>
-          )}
-          {priceState.status === "loaded" && (
-            <PriceComparison data={priceState.data} />
-          )}
-          {priceState.status === "error" && (
-            <p className="text-sm text-gray-500">
-              No se pudieron obtener precios en este momento.
-            </p>
-          )}
-
-          {/* Reset button */}
-          <button
-            onClick={handleReset}
-            className="w-full py-2 text-sm text-gray-400 hover:text-gray-200 border border-gray-700 rounded-lg"
-          >
-            Analizar otra receta
-          </button>
-        </div>
-      )}
-    </main>
+          </>
+        )}
+      </main>
+    </div>
   );
 }

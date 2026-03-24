@@ -47,8 +47,8 @@ async function fetchOneDrug(
 
   // Run Farmacity and Alfabeta in parallel
   const [farmacityBranches, alfabetaBranches] = await Promise.all([
-    fetchFarmacity("prime"),
-    searchAlfabeta("prime"),
+    fetchFarmacity(drugName),
+    searchAlfabeta(drugName),
   ]);
 
   const allBranches = [...farmacityBranches, ...alfabetaBranches].sort(

@@ -12,59 +12,81 @@ function formatPrice(price: number | null): string {
   });
 }
 
-function BranchRow({
-  branch,
-  isBest,
-}: {
-  branch: PharmacyBranch;
-  isBest: boolean;
-}) {
+function TrophyIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
+      <path d="M6 9H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2M18 9h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <path d="M6 3h12v9a6 6 0 0 1-12 0V3Z" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 21v-3M8 21h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ expanded }: { expanded: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+    >
+      <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function BranchRow({ branch, isBest }: { branch: PharmacyBranch; isBest: boolean }) {
   return (
     <div
-      className={`flex items-center justify-between rounded-lg px-3 py-2 ${
+      className={`flex items-center justify-between rounded-xl px-3 py-2.5 transition-colors ${
         isBest
-          ? "border border-green-800 bg-green-950/40"
-          : "border border-transparent"
+          ? "bg-emerald-50 border border-emerald-200"
+          : "border border-transparent hover:bg-slate-50"
       }`}
     >
       <div className="min-w-0">
         {isBest && (
-          <div className="mb-0.5 text-xs font-semibold text-green-400">
-            🏆 MEJOR PRECIO
+          <div className="mb-1 flex items-center gap-1 text-xs font-bold text-emerald-700">
+            <TrophyIcon />
+            Mejor precio
           </div>
         )}
-        <div className={`font-medium ${isBest ? "text-gray-100" : "text-gray-400"}`}>
+        <div className={`font-medium text-sm ${isBest ? "text-slate-900" : "text-slate-600"}`}>
           {branch.branchName}
         </div>
         {branch.address && (
-          <div className="truncate text-xs text-gray-500">
+          <div className="truncate text-xs text-slate-400 mt-0.5">
             {branch.address}
             {branch.distanceKm !== null && ` · ${branch.distanceKm} km`}
           </div>
         )}
-        {(branch.source === "farmacity" || branch.source === "scraper") && (
-          <span className="mt-0.5 inline-block rounded bg-blue-900/50 px-1.5 py-0.5 text-xs text-blue-400">
-            Precio online
-          </span>
-        )}
-        {branch.url && (
-          <a
-            href={branch.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-0.5 block truncate text-xs text-blue-500 hover:text-blue-400"
-          >
-            {branch.source === "alfabeta"
-              ? "Ver en Alfabeta"
-              : branch.source === "farmacity" || branch.source === "scraper"
-                ? "Ver en Farmacity"
-                : "Ver precio"}
-          </a>
-        )}
+        <div className="flex items-center gap-2 mt-1">
+          {(branch.source === "farmacity" || branch.source === "scraper") && (
+            <span className="inline-block bg-blue-50 border border-blue-100 rounded-md px-1.5 py-0.5 text-xs text-blue-600 font-medium">
+              Precio online
+            </span>
+          )}
+          {branch.url && (
+            <a
+              href={branch.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-blue-500 hover:text-blue-700 hover:underline"
+            >
+              {branch.source === "alfabeta"
+                ? "Ver en Alfabeta"
+                : branch.source === "farmacity" || branch.source === "scraper"
+                  ? "Ver en Farmacity"
+                  : "Ver precio"}
+            </a>
+          )}
+        </div>
       </div>
       <div
-        className={`ml-4 shrink-0 text-lg font-bold ${
-          isBest ? "text-green-400" : "text-gray-400"
+        className={`ml-4 shrink-0 text-lg font-bold tabular-nums ${
+          isBest ? "text-emerald-700" : "text-slate-500"
         }`}
       >
         {formatPrice(branch.price)}
@@ -78,12 +100,12 @@ export function PriceComparisonCard({ comparison }: { comparison: DrugPriceCompa
 
   if (!comparison.found) {
     return (
-      <div className="rounded-lg bg-gray-900 p-4">
+      <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4">
         <div className="flex items-center justify-between">
-          <h4 className="font-semibold">{comparison.drugName}</h4>
-          <span className="text-sm text-gray-500">No encontrado</span>
+          <h4 className="font-semibold text-slate-900">{comparison.drugName}</h4>
+          <span className="text-sm text-slate-400">No encontrado</span>
         </div>
-        <p className="mt-2 text-sm text-gray-600">
+        <p className="mt-2 text-sm text-slate-400">
           No se encontraron precios en este momento.
         </p>
       </div>
@@ -93,10 +115,8 @@ export function PriceComparisonCard({ comparison }: { comparison: DrugPriceCompa
   const hiddenCount = comparison.allBranches.length - comparison.bestPerChain.length;
 
   return (
-    <div className="rounded-lg bg-gray-900 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h4 className="font-semibold">{comparison.drugName}</h4>
-      </div>
+    <div className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4">
+      <h4 className="font-semibold text-slate-900 mb-3">{comparison.drugName}</h4>
 
       <div className="space-y-1.5">
         {comparison.bestPerChain.map((branch, i) => (
@@ -105,8 +125,8 @@ export function PriceComparisonCard({ comparison }: { comparison: DrugPriceCompa
       </div>
 
       {expanded && (
-        <div className="mt-3 space-y-1 border-t border-gray-800 pt-3">
-          <p className="mb-2 text-xs text-gray-500">Otras presentaciones</p>
+        <div className="mt-3 space-y-1 border-t border-slate-100 pt-3">
+          <p className="mb-2 text-xs text-slate-400 font-medium">Otras presentaciones</p>
           {comparison.allBranches
             .filter(
               (b) =>
@@ -127,11 +147,12 @@ export function PriceComparisonCard({ comparison }: { comparison: DrugPriceCompa
       {hiddenCount > 0 && (
         <button
           onClick={() => setExpanded((v) => !v)}
-          className="mt-3 w-full text-center text-xs text-blue-400 hover:text-blue-300"
+          className="mt-3 w-full flex items-center justify-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 py-1.5 cursor-pointer transition-colors"
         >
+          <ChevronIcon expanded={expanded} />
           {expanded
-            ? "▲ Ocultar presentaciones"
-            : `▼ Ver ${hiddenCount} presentacion${hiddenCount !== 1 ? "es" : ""} más`}
+            ? "Ocultar presentaciones"
+            : `Ver ${hiddenCount} presentacion${hiddenCount !== 1 ? "es" : ""} más`}
         </button>
       )}
     </div>
