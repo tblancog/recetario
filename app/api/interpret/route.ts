@@ -34,7 +34,8 @@ export async function POST(request: NextRequest) {
 
     return successResponse(interpretation);
   } catch (error) {
-    console.error("Interpret API error:", error);
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    console.error("Interpret API error:", errorMessage);
 
     if (error instanceof SyntaxError) {
       return errorResponse(

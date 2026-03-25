@@ -96,7 +96,7 @@ export async function interpretPrescription(
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new SyntaxError(`Model returned non-JSON response: ${text.slice(0, 200)}`);
+    throw new SyntaxError("Model returned non-JSON response");
   }
 
   const validated = InterpretationResultSchema.parse(parsed);

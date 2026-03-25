@@ -59,7 +59,8 @@ export async function POST(request: NextRequest) {
 
     return successResponse(extraction);
   } catch (error) {
-    console.error("Extract API error:", error);
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    console.error("Extract API error:", errorMessage);
 
     if (error instanceof Error && error.message === "PDF_NO_TEXT") {
       return errorResponse(

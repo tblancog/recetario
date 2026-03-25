@@ -22,7 +22,8 @@ export async function POST(request: NextRequest) {
     const comparisons = await fetchPrices(drugNames, location);
     return successResponse({ comparisons });
   } catch (error) {
-    console.error("Prices API error:", error);
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    console.error("Prices API error:", errorMessage);
     return errorResponse("INTERNAL_ERROR", "Error al obtener los precios.", 500);
   }
 }

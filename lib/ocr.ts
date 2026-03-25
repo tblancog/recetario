@@ -155,7 +155,12 @@ async function parseWithGroq(
   const text = response.choices[0].message.content;
   if (!text) throw new Error("Empty response from model");
 
-  const parsed = sanitizeGroqResponse(JSON.parse(text));
+  let parsed: unknown;
+  try {
+    parsed = sanitizeGroqResponse(JSON.parse(text));
+  } catch {
+    throw new SyntaxError("Model returned non-JSON response");
+  }
   return ExtractionResultSchema.parse(parsed);
 }
 
