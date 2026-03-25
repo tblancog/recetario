@@ -5,6 +5,7 @@ import type {
   PrescriptionContext,
   InterpretationResult,
 } from "@/types/prescription";
+import { wrapUserContext, sanitizeUserContext } from "@/lib/ocr";
 
 function getGroqClient(): Groq {
   if (!process.env.GROQ_API_KEY) {
@@ -53,12 +54,7 @@ export function buildUserPrompt(
     lines.push(`Institución: ${context.detectedInstitution}`);
   }
   if (context.userProvided) {
-    const escaped = context.userProvided
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-    lines.push(`\nContexto del paciente:\n<user_context>${escaped}</user_context>`);
+    lines.push(`\nContexto del paciente:\n${wrapUserContext(sanitizeUserContext(context.userProvided))}`);
   }
 
   lines.push("\nGenerá una tarjeta de explicación para cada medicamento.");
