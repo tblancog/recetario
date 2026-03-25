@@ -6,6 +6,7 @@ import type {
   InterpretationResult,
 } from "@/types/prescription";
 import { wrapUserContext, sanitizeUserContext } from "@/lib/ocr";
+import { GROQ_TIMEOUT_MS } from "@/lib/constants";
 
 function getGroqClient(): Groq {
   if (!process.env.GROQ_API_KEY) {
@@ -13,8 +14,6 @@ function getGroqClient(): Groq {
   }
   return new Groq({ apiKey: process.env.GROQ_API_KEY });
 }
-
-const GROQ_TIMEOUT_MS = 15_000;
 
 const SYSTEM_PROMPT = `Sos un asistente médico informativo para pacientes argentinos. Tu tarea es explicar medicamentos recetados en español argentino claro y simple.
 

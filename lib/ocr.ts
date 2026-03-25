@@ -2,6 +2,7 @@ import { PDFParse } from "pdf-parse";
 import Groq from "groq-sdk";
 import { ExtractionResultSchema, MAX_USER_CONTEXT_LENGTH } from "@/types/prescription";
 import type { ExtractionResult } from "@/types/prescription";
+import { GROQ_TIMEOUT_MS } from "@/lib/constants";
 
 // NOTE: We keep the double-quote strip as defense-in-depth alongside XML escaping in wrapUserContext.
 export function sanitizeUserContext(input: string): string {
@@ -31,8 +32,6 @@ async function extractTextFromPdf(pdfBuffer: Buffer): Promise<string> {
   await parser.destroy();
   return result.text;
 }
-
-const GROQ_TIMEOUT_MS = 15_000;
 
 const EXTRACTION_PROMPT = `Sos un asistente especializado en leer recetas médicas electrónicas argentinas.
 
