@@ -52,6 +52,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (error instanceof Error && error.name === "AbortError") {
+      return errorResponse(
+        "TIMEOUT",
+        "El servidor tardó demasiado en responder. Intentá de nuevo.",
+        504,
+      );
+    }
+
     return errorResponse(
       "INTERPRETATION_FAILED",
       "Error al generar las explicaciones. Intentá de nuevo.",

@@ -32,6 +32,8 @@ async function extractTextFromPdf(pdfBuffer: Buffer): Promise<string> {
   return result.text;
 }
 
+const GROQ_TIMEOUT_MS = 15_000;
+
 const EXTRACTION_PROMPT = `Sos un asistente especializado en leer recetas médicas electrónicas argentinas.
 
 Se te va a dar el texto extraído de una receta médica en PDF. Tu tarea es identificar y estructurar los medicamentos recetados.
@@ -131,14 +133,25 @@ async function parseWithGroq(
     ? `Texto de la receta:\n\n${rawText}\n\nContexto adicional del paciente:\n${wrapUserContext(sanitizeUserContext(userContext))}`
     : `Texto de la receta:\n\n${rawText}`;
 
-  const response = await groq.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: EXTRACTION_PROMPT },
-      { role: "user", content: userMessage },
-    ],
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
+
+  let response: Awaited<ReturnType<typeof groq.chat.completions.create>>;
+  try {
+    response = await groq.chat.completions.create(
+      {
+        model: "llama-3.3-70b-versatile",
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: EXTRACTION_PROMPT },
+          { role: "user", content: userMessage },
+        ],
+      },
+      { signal: controller.signal }
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 
   const text = response.choices[0].message.content;
   if (!text) throw new Error("Empty response from model");

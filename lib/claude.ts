@@ -14,6 +14,8 @@ function getGroqClient(): Groq {
   return new Groq({ apiKey: process.env.GROQ_API_KEY });
 }
 
+const GROQ_TIMEOUT_MS = 15_000;
+
 const SYSTEM_PROMPT = `Sos un asistente médico informativo para pacientes argentinos. Tu tarea es explicar medicamentos recetados en español argentino claro y simple.
 
 REGLAS:
@@ -68,14 +70,25 @@ export async function interpretPrescription(
   const groq = getGroqClient();
   const userPrompt = buildUserPrompt(extraction, context);
 
-  const response = await groq.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
-    response_format: { type: "json_object" },
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: userPrompt },
-    ],
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
+
+  let response: Awaited<ReturnType<typeof groq.chat.completions.create>>;
+  try {
+    response = await groq.chat.completions.create(
+      {
+        model: "llama-3.3-70b-versatile",
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: userPrompt },
+        ],
+      },
+      { signal: controller.signal }
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 
   const text = response.choices[0].message.content;
   if (!text) throw new Error("Empty response from model");

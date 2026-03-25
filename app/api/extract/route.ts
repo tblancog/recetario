@@ -93,6 +93,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (error instanceof Error && error.name === "AbortError") {
+      return errorResponse(
+        "TIMEOUT",
+        "El servidor tardó demasiado en responder. Intentá de nuevo.",
+        504,
+      );
+    }
+
     return errorResponse(
       "EXTRACTION_FAILED",
       "Error al procesar la receta. Intentá de nuevo.",
