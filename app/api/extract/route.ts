@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { successResponse, errorResponse } from "@/lib/api-response";
 import { extractPrescription } from "@/lib/ocr";
+import { validatePdfMagicBytes } from "@/lib/file-validation";
 import { ACCEPTED_FILE_TYPES, MAX_FILE_SIZE } from "@/types/prescription";
 
 export async function POST(request: NextRequest) {
@@ -38,6 +39,15 @@ export async function POST(request: NextRequest) {
 
     // Convert to Buffer
     const buffer = Buffer.from(await file.arrayBuffer());
+
+    // Validate PDF magic bytes
+    if (!validatePdfMagicBytes(buffer)) {
+      return errorResponse(
+        "INVALID_FILE_CONTENT",
+        "El archivo no es un PDF válido.",
+        400,
+      );
+    }
 
     // Extract user context if provided
     const contextStr =
