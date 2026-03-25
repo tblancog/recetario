@@ -15,7 +15,8 @@ const SECURITY_HEADERS = {
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(self)",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'",
+  "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
 };
 
 function getClientIp(request: NextRequest): string {
@@ -26,7 +27,7 @@ function getClientIp(request: NextRequest): string {
   );
 }
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const response = NextResponse.next();
 
@@ -39,30 +40,34 @@ export function middleware(request: NextRequest) {
   const limiter = limiters[pathname];
   if (limiter) {
     const ip = getClientIp(request);
-    const result = limiter.check(ip);
+    // Skip rate limiting if IP cannot be determined (avoids false positives
+    // when proxy headers are absent — all unknown clients would share one bucket)
+    if (ip !== "unknown") {
+      const result = limiter.check(ip);
 
-    if (!result.allowed) {
-      return new NextResponse(
-        JSON.stringify({
-          success: false,
-          error: {
-            code: "RATE_LIMIT_EXCEEDED",
-            message:
-              "Demasiadas solicitudes. Esperá un momento antes de intentar de nuevo.",
-          },
-        }),
-        {
-          status: 429,
-          headers: {
-            "Content-Type": "application/json",
-            "Retry-After": String(Math.ceil((result.retryAfterMs ?? 60_000) / 1000)),
-            ...SECURITY_HEADERS,
-          },
-        }
-      );
+      if (!result.allowed) {
+        return new NextResponse(
+          JSON.stringify({
+            success: false,
+            error: {
+              code: "RATE_LIMIT_EXCEEDED",
+              message:
+                "Demasiadas solicitudes. Esperá un momento antes de intentar de nuevo.",
+            },
+          }),
+          {
+            status: 429,
+            headers: {
+              "Content-Type": "application/json",
+              "Retry-After": String(Math.ceil((result.retryAfterMs ?? 60_000) / 1000)),
+              ...SECURITY_HEADERS,
+            },
+          }
+        );
+      }
+
+      response.headers.set("X-RateLimit-Remaining", String(result.remaining));
     }
-
-    response.headers.set("X-RateLimit-Remaining", String(result.remaining));
   }
 
   return response;
