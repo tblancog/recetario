@@ -3,9 +3,19 @@ import Groq from "groq-sdk";
 import { ExtractionResultSchema, MAX_USER_CONTEXT_LENGTH } from "@/types/prescription";
 import type { ExtractionResult } from "@/types/prescription";
 
+// NOTE: We keep the double-quote strip as defense-in-depth alongside XML escaping in wrapUserContext.
 export function sanitizeUserContext(input: string): string {
   const truncated = input.slice(0, MAX_USER_CONTEXT_LENGTH);
   return truncated.replace(/[^\P{C}\n\t]/gu, "").replace(/"/g, "");
+}
+
+export function wrapUserContext(input: string): string {
+  const escaped = input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+  return `<user_context>${escaped}</user_context>`;
 }
 
 function getGroqClient(): Groq {
@@ -118,7 +128,7 @@ async function parseWithGroq(
   const groq = getGroqClient();
 
   const userMessage = userContext
-    ? `Texto de la receta:\n\n${rawText}\n\nContexto adicional del paciente: "${sanitizeUserContext(userContext)}"`
+    ? `Texto de la receta:\n\n${rawText}\n\nContexto adicional del paciente:\n${wrapUserContext(sanitizeUserContext(userContext))}`
     : `Texto de la receta:\n\n${rawText}`;
 
   const response = await groq.chat.completions.create({

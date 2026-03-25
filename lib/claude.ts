@@ -53,7 +53,12 @@ export function buildUserPrompt(
     lines.push(`Institución: ${context.detectedInstitution}`);
   }
   if (context.userProvided) {
-    lines.push(`Contexto del paciente: ${context.userProvided}`);
+    const escaped = context.userProvided
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+    lines.push(`\nContexto del paciente:\n<user_context>${escaped}</user_context>`);
   }
 
   lines.push("\nGenerá una tarjeta de explicación para cada medicamento.");
