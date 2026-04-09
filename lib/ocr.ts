@@ -1,4 +1,4 @@
-import { PDFParse } from "pdf-parse";
+import pdfParse from "pdf-parse";
 import Groq from "groq-sdk";
 import { ExtractionResultSchema, MAX_USER_CONTEXT_LENGTH } from "@/types/prescription";
 import type { ExtractionResult } from "@/types/prescription";
@@ -27,9 +27,7 @@ function getGroqClient(): Groq {
 }
 
 async function extractTextFromPdf(pdfBuffer: Buffer): Promise<string> {
-  const parser = new PDFParse({ data: pdfBuffer });
-  const result = await parser.getText();
-  await parser.destroy();
+  const result = await pdfParse(pdfBuffer);
   return result.text;
 }
 

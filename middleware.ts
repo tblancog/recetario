@@ -8,14 +8,24 @@ const limiters: Record<string, RateLimiter> = {
   "/api/prices": new RateLimiter({ maxRequests: 30, windowMs: 60_000 }),
 };
 
+const isDev = process.env.NODE_ENV === "development";
+
 const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "X-XSS-Protection": "1; mode=block",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(self)",
-  "Content-Security-Policy":
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'",
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    // unsafe-eval is needed by React/Turbopack in dev for source maps and HMR
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    // blob: allows the PDF iframe rendered from an in-memory Blob URL
+    "frame-src 'self' blob:",
+    "connect-src 'self'",
+  ].join("; "),
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
 };
 
@@ -27,7 +37,7 @@ function getClientIp(request: NextRequest): string {
   );
 }
 
-export function proxy(request: NextRequest) {
+export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const response = NextResponse.next();
 
